@@ -240,6 +240,9 @@ function render() {
     used.push([x, y, w, z]); g.font = `800 ${z}px Almarai, Tahoma, sans-serif`; g.lineWidth = 3.5; g.strokeStyle = own ? '#fff' : 'rgba(255,255,255,.88)'; g.strokeText(t, x, y); g.fillStyle = own ? '#9a1d1d' : '#14294a'; g.fillText(t, x, y);
   };
   if (S.v === 'tn') { // خيام الشاخص وحالة كل خيمة في البند
+    if (S.tsat) { // الصورة الجوية داخل الشاخص فقط، وما حوله مغطى
+      g.fillStyle = 'rgba(210,200,184,.94)'; g.beginPath(); g.rect(0, 0, G.w, G.h); for (const [r] of l) if (r.path) r.p.forEach((q, i) => i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))), g.closePath(); g.fill('evenodd');
+    }
     const a = tStat(S.c, S.m); let hid = 0;
     for (const t of campTents(S.c)) {
       const on = S.ns.has(t.n); g.beginPath(); t.q.forEach((q, i) => i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.closePath();
