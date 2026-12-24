@@ -288,7 +288,7 @@ V.obj = () => {
   return head(`${esc(w.name)}`, `المخيم ${LE(w.camp)} · المربع ${LE(w.sq || '—')}`, 1) + `<div class="bd"><p class="sm">${esc(w.co || 'دون شركة')}</p>${S.me.items.map(([g, l]) => `<div class="gh">${esc(g)}</div><div class="cd li">${l.map(m => { const s = stat(w, m[0]), lt = isLate(w, m); return `<button data-a="item" data-v="${esc(m[0])}"><span class="f">${esc(m[1])}${m[3] ? `<small ${lt ? 'style="color:#9E2A2B;font-weight:700"' : ''}>${lt ? 'متأخر، كان موعده' : 'الموعد النهائي'} ${hd(m[3])}</small>` : ''}</span>${pill(s)}</button>`; }).join('')}</div>`).join('')}</div>` + nav();
 };
 V.cam = () => { const w = W(S.k), m = item(S.m); return `<div class="cm"><div class="vf"><video id="vd" autoplay playsinline muted></video><div class="ms" id="ms">جارٍ تشغيل الكاميرا…</div><div class="tp"><div class="tg">${esc(w.name)} · المخيم ${LE(w.camp)}<br>${esc(m[1])} · ${SN[S.to]}</div><button class="ic" data-a="back" aria-label="إلغاء" style="font-size:24px">×</button></div></div><div class="ct"><div class="gp bad" id="gp">جارٍ تحديد الموقع…</div><button class="sh1" id="sh" data-a="shot" aria-label="التقاط الصورة" disabled></button></div></div>`; };
-V.shot = () => head('مراجعة الصورة', 'تأكد من وضوحها قبل الحفظ', 1) + `<div class="bd">${S.shot.dist > FAR ? `<div class="al">موقعك يبعد ${S.shot.dist} مترًا عن الدورة. تأكد أنك في المكان الصحيح، وستظهر المسافة عند الاعتماد.</div>` : ''}<img class="ph" src="${S.shot.url}" alt="الصورة وعليها بيانات الموقع والشعار"></div><div class="b2 ft"><button class="b o" data-a="retake">إعادة التصوير</button><button class="b k" data-a="keep" ${S.wait ? 'disabled' : ''}>حفظ الصورة</button></div>`;
+V.shot = () => !S.shot ? head('مراجعة الصورة', 'التُقطت الصورة، وجارٍ تحديد الموقع', 1) + `<div class="bd"><div class="gp al y" id="gp" role="status">جارٍ تحديد الموقع…</div><p class="sm">تُكتب بيانات الموقع على الصورة تلقائيًا عند تحديده، ثم تظهر هنا للحفظ.</p></div><div class="ft"><button class="b o" data-a="retake">إعادة التصوير</button></div>` : head('مراجعة الصورة', 'تأكد من وضوحها قبل الحفظ', 1) + `<div class="bd">${S.shot.dist > FAR ? `<div class="al">موقعك يبعد ${S.shot.dist} مترًا عن الدورة. تأكد أنك في المكان الصحيح، وستظهر المسافة عند الاعتماد.</div>` : ''}<img class="ph" src="${S.shot.url}" alt="الصورة وعليها بيانات الموقع والشعار"></div><div class="b2 ft"><button class="b o" data-a="retake">إعادة التصوير</button><button class="b k" data-a="keep" ${S.wait ? 'disabled' : ''}>حفظ الصورة</button></div>`;
 V.out = () => {
   const row = (r, x) => { const w = W(r.k), m = item(r.item); return `<div class="cd rw">${r.th ? `<img class="th" src="${r.th}" alt="">` : ''}<div class="f"><h3>${esc(m ? m[1] : r.item)}</h3><p class="sm">${esc(w ? w.name : 'دورة المياه')} · المخيم ${LE(r.camp)}<br>${greg(new Date(r.at))} · ${L(hm(new Date(r.at)))}</p>${x}</div></div>`; };
   const s = mine().filter(r => r.s === 'sent').sort((a, b) => b.at < a.at ? -1 : 1);
@@ -324,36 +324,60 @@ function R() {
 let tm; const toast = t => { S.t = t; clearTimeout(tm); tm = setTimeout(() => { S.t = ''; const e = $('.ts'); if (e) e.remove(); }, 3200); R(); };
 // زر الرجوع في الهاتف يعود خطوة داخل التطبيق
 const go = (v, o = {}) => { Object.assign(S, o, { v, sh: null }); history.pushState({ d: (history.state && history.state.d || 0) + 1, v, k: S.k, m: S.m }, ''); R(); };
-addEventListener('popstate', e => { stopCam(); const s = e.state; if (!S.me) return; if (S.sh) S.sh = null; let v = s && s.v || 'home'; if (v === 'shot' || v === 'login') v = 'home'; Object.assign(S, { v, k: s && s.k || S.k, m: s && s.m || S.m }); if (v === 'asg' && !(S.team && S.team.some(p => p.email === S.who))) S.v = 'home'; if ((v === 'obj' || v === 'cam') && !W(S.k)) S.v = 'home'; last = ''; R(); if (S.v === 'cam') startCam(); });
+addEventListener('popstate', e => { restCam(); S.raw = null; const s = e.state; if (!S.me) return; if (S.sh) S.sh = null; let v = s && s.v || 'home'; if (v === 'shot' || v === 'login') v = 'home'; Object.assign(S, { v, k: s && s.k || S.k, m: s && s.m || S.m }); if (v === 'asg' && !(S.team && S.team.some(p => p.email === S.who))) S.v = 'home'; if ((v === 'obj' || v === 'cam') && !W(S.k)) S.v = 'home'; last = ''; R(); if (S.v === 'cam') startCam(); });
 
 /* ---------- الكاميرا والموقع ---------- */
-let stream = null, watch = null, fix = null;
-function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; }
-const live = () => S.v === 'cam';
-function ready() { const b = $('#sh'); if (b) b.disabled = !(fix && stream && $('#vd') && $('#vd').videoWidth); }
+// الكاميرا لا تنتظر الموقع: تُلتقط الصورة فورًا، ويُضاف الموقع عند تحديده. وتبقى جاهزة 40 ثانية للصورة التالية
+let stream = null, watch = null, fix = null, idle = 0;
+const live = () => S.v === 'cam', near = () => fix && Date.now() - fix.t < 6e4;
+function stopCam() { clearTimeout(idle); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function restCam() { clearTimeout(idle); idle = setTimeout(() => { if (!live()) stopCam(); }, 40000); }
+function stopGps() { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; }
+function ready() { const b = $('#sh'), v = $('#vd'); if (b) b.disabled = !(stream && v && v.videoWidth); }
+function gpsText(err) {
+  const e = $('#gp'); if (!e) return;
+  let t = 'جارٍ تحديد الموقع، ويمكنك التصوير الآن', bad = false;
+  if (near()) { const d = dist(W(S.k), fix); bad = d > FAR; t = `الموقع محدد بدقة ${fix.acc} م${bad ? `<br>تبعد ${d} م عن الدورة` : ''}<br>${L(fix.lat + ', ' + fix.lon)}`; }
+  else if (err) { bad = true; t = err === 1 ? 'اسمح للتطبيق باستخدام الموقع من إعدادات الهاتف، ثم حاول من جديد' : 'لم يتحدد الموقع بعد. فعّل خدمة الموقع في الهاتف واقترب من مكان مكشوف'; }
+  e.innerHTML = t; e.className = 'gp' + (S.v === 'shot' ? ' al' + (bad ? '' : ' y') : bad ? ' bad' : '');
+}
+function startGps() {
+  if (!navigator.geolocation) { const e = $('#gp'); if (e) e.textContent = 'هذا المتصفح لا يدعم تحديد الموقع'; return; }
+  const ok = p => {
+    const n = { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
+    if (near() && n.acc > fix.acc * 2 && Date.now() - fix.t < 1e4) return; // لا تحل قراءة تقريبية محل قراءة دقيقة حديثة
+    fix = n; gpsText(); if (S.raw && S.v === 'shot') stamp();
+  }, no = e => gpsText(e.code);
+  if (watch !== null) return;
+  watch = navigator.geolocation.watchPosition(ok, no, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  navigator.geolocation.getCurrentPosition(ok, () => {}, { enableHighAccuracy: false, maximumAge: 30000, timeout: 10000 }); // قراءة أولى سريعة
+}
+/** يبدأ تحديد الموقع عند فتح الدورة إن كان الإذن ممنوحًا، فيكون جاهزًا قبل الكاميرا */
+async function warmGps() { try { if ((await navigator.permissions.query({ name: 'geolocation' })).state === 'granted') startGps(); } catch (e) {} }
 async function startCam() {
-  stopCam(); fix = null;
-  const gp = (t, bad) => { const e = $('#gp'); if (e) { e.innerHTML = t; e.className = 'gp' + (bad ? ' bad' : ''); } };
-  if (navigator.geolocation) watch = navigator.geolocation.watchPosition(p => {
-    if (!live()) return;
-    fix = { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
-    const d = dist(W(S.k), fix);
-    gp(`الموقع محدد بدقة ${fix.acc} م${d > FAR ? `<br>تبعد ${d} م عن الدورة` : ''}<br>${L(fix.lat + ', ' + fix.lon)}`, d > FAR); ready();
-  }, e => { if (live() && !fix) gp(e.code === 1 ? 'اسمح للمتصفح باستخدام الموقع من إعدادات الصفحة، ثم افتح الكاميرا من جديد' : 'لم يتحدد الموقع بعد. فعّل خدمة الموقع في الهاتف واقترب من مكان مكشوف', 1); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
-  else gp('هذا المتصفح لا يدعم تحديد الموقع', 1);
+  clearTimeout(idle); startGps(); gpsText();
+  const show = () => { const v = $('#vd'); if (!v || !stream) return; v.onloadeddata = () => { const m = $('#ms'); if (m) m.remove(); ready(); }; v.srcObject = stream; v.play().catch(() => {}); };
+  if (stream && stream.getVideoTracks()[0].readyState === 'live') return show();
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
     if (!live()) return s.getTracks().forEach(t => t.stop());
-    stream = s; const v = $('#vd'); v.srcObject = s; v.onloadeddata = () => { const m = $('#ms'); if (m) m.remove(); ready(); }; v.play().catch(() => {});
-  } catch (e) { const m = $('#ms'); if (m) m.textContent = e.name === 'NotAllowedError' ? 'اسمح للمتصفح باستخدام الكاميرا من إعدادات الصفحة، ثم افتحها من جديد.' : 'تعذّر تشغيل الكاميرا. أغلق أي تطبيق آخر يستخدمها ثم حاول من جديد.'; }
+    stream = s; show();
+  } catch (e) { const m = $('#ms'); if (m) m.textContent = e.name === 'NotAllowedError' ? 'اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، ثم افتحها من جديد.' : 'تعذّر تشغيل الكاميرا. أغلق أي تطبيق آخر يستخدمها ثم حاول من جديد.'; }
 }
 function dist(w, p) { if (!w || !w.ll) return 0; const r = Math.PI / 180, x = (p.lon - w.ll[0]) * r * Math.cos(p.lat * r), y = (p.lat - w.ll[1]) * r; return Math.round(Math.hypot(x, y) * 6371000); }
 const logo = new Image(); logo.src = 'logo.png';
 function fit(g, t, max, sz, w = 800) { do g.font = `${w} ${sz}px Almarai, Tahoma, sans-serif`; while (g.measureText(t).width > max && --sz > 12); }
 async function shoot() {
-  const v = $('#vd'), w = W(S.k), m = item(S.m), at = new Date(), p = fix, k0 = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+  const v = $('#vd'), at = new Date(), k0 = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
   const c = document.createElement('canvas'), cw = c.width = Math.round(v.videoWidth * k0), ch = c.height = Math.round(v.videoHeight * k0), g = c.getContext('2d');
-  g.drawImage(v, 0, 0, cw, ch); stopCam();
+  g.drawImage(v, 0, 0, cw, ch); restCam();
+  S.raw = { c, at }; S.shot = null;
+  if (near()) return stamp();
+  S.v = 'shot'; R();
+}
+/** يكتب الشريط على الصورة بعد توفر الموقع */
+async function stamp() {
+  const { c, at } = S.raw, p = fix, w = W(S.k), m = item(S.m), cw = c.width, ch = c.height, g = c.getContext('2d'); S.raw = null;
   await Promise.all([document.fonts.load('800 30px Almarai', 'شركة'), document.fonts.load('700 30px Almarai', 'شركة'), logo.decode ? logo.decode().catch(() => {}) : 0]);
   // شريط واحد أسفل الصورة من ثلاثة أسطر
   const u = Math.min(cw, ch * 1.1) / 900, U = n => n * u, ph = U(152), y = ch - ph, X = cw - U(24);
@@ -407,12 +431,12 @@ async function relogin() { S.token = null; S.team = null; await kv.del('token');
 
 /* ---------- الأوامر ---------- */
 const A = {
-  tab: d => { if (d.v === 'team') loadTeam(); if (d.v === 'map') loadMap(); if (S.v !== d.v) { G.v = null; S.hit = null; go(d.v); } }, back: () => history.back(), ft: d => { S.ft = d.v; R(); }, open: d => go('obj', { k: d.v }),
+  tab: d => { stopCam(); stopGps(); if (d.v === 'team') loadTeam(); if (d.v === 'map') loadMap(); if (S.v !== d.v) { G.v = null; S.hit = null; go(d.v); } }, back: () => history.back(), ft: d => { S.ft = d.v; R(); }, open: d => { go('obj', { k: d.v }); warmGps(); },
   item: d => { S.m = d.v; S.sh = 'item'; R(); }, close: () => { S.sh = null; R(); }, close0: (d, e) => { if (e.target.classList.contains('ov')) A.close(); },
   acc: () => { S.sh = 'acc'; R(); }, askclear: () => { S.sh = 'clear'; R(); }, sync: () => { again = 0; sync(); },
   cam: d => { go('cam', { to: +d.v }); startCam(); }, shot: () => { $('#sh').disabled = true; shoot().catch(e => { S.v = 'obj'; toast('تعذّر حفظ الصورة: ' + e.message); }); },
   install: async () => { if (!ask) { S.sh = 'inst'; return R(); } const p = ask; ask = null; p.prompt(); const c = await p.userChoice.catch(() => null); if (!c || c.outcome !== 'accepted') ask = null; R(); },
-  retake: () => { S.shot = null; S.v = 'cam'; R(); startCam(); },
+  retake: () => { S.shot = S.raw = null; S.v = 'cam'; R(); startCam(); },
   keep: async () => {
     if (S.wait) return; S.wait = true; const s = S.shot;
     try { await add({ to: S.to, at: s.at, lat: s.lat, lon: s.lon, acc: s.acc, img: s.url.split(',')[1], th: s.th }); }
@@ -466,10 +490,14 @@ app.addEventListener('input', e => { if (e.target.dataset.i === 'mf') { const t 
 addEventListener('resize', mount);
 addEventListener('online', () => { S.net = true; again = 0; if (S.me) { R(); sync(true); } });
 addEventListener('offline', () => { S.net = false; if (S.me) R(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (live()) stopCam(); } else { if (live()) startCam(); sync(true); if (S.me && S.token && S.net && !live() && !S.busy && Date.now() - new Date(S.me.t) > 6e5) refresh().then(() => { if (!S.sh && ['home', 'map', 'out'].includes(S.v)) R(); }).catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCam(); stopGps(); } else { if (live()) startCam(); else if (S.v === 'shot' && S.raw) startGps(); sync(true); if (S.me && S.token && S.net && !live() && !S.busy && Date.now() - new Date(S.me.t) > 6e5) refresh().then(() => { if (!S.sh && ['home', 'map', 'out'].includes(S.v)) R(); }).catch(() => {}); } });
 
 (async () => {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // عند وصول نسخة جديدة يُعاد فتح الصفحة مرة واحدة، ما لم يكن المراقب في منتصف تسجيل
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (['load', 'home', 'map', 'out', 'team'].includes(S.v) && !S.sh && !S.wait) location.reload(); });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
   R();
   try { let st; [S.token, S.me, S.q, S.map, S.tn, st] = await Promise.all([kv.get('token'), kv.get('me'), qAll(), kv.get('map'), kv.get('tents'), kv.get('sat')]); S.sat = st !== false; } catch (e) { S.msg = 'لا يسمح هذا المتصفح بالحفظ على الهاتف. افتح الصفحة من متصفح Chrome دون وضع التصفح الخفي.'; }
   if (!S.token || !S.me) { S.me = null; S.v = 'login'; return R(); }
