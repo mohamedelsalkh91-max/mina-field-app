@@ -3,6 +3,7 @@
 (() => {
 'use strict';
 const API = window.FIELD_API_URL || 'https://script.google.com/macros/s/AKfycbz2nSWaOW7TUf_C8pqTh0a2QwnARtBoQOBUenxhoOsf6gP_nB_Gu_sCNnLop-Z6ns7n/exec';
+const VER = 11;                                   // نسخة التطبيق، وتطابق رقم V في sw.js
 const D0 = Date.UTC(2026, 11, 22);              // اليوم 1 في جدول البنود = 13 رجب 1448
 const SN = ['لم يُنفَّذ', 'قيد التنفيذ', 'تم التنفيذ', 'بانتظار الاعتماد', 'في انتظار الإرسال'], SC = ['#8a93a3', '#E0A030', '#1E8E5A', '#3F78BD', '#7E57C2'];
 const FAR = 50;
@@ -96,7 +97,7 @@ const whole = c => c[2] === items().length ? 2 : c[0] === items().length ? 0 : 1
 /* ---------- أجزاء الواجهة ---------- */
 const pill = i => `<span class="pl s${i === 4 ? 3 : i}">${SN[i]}</span>`;
 const bar = c => `<div class="br">${[2, 3, 4, 1, 0].map(i => `<u style="width:${c[i] / (c.reduce((a, b) => a + b, 0) || 1) * 100}%;background:${SC[i]}"></u>`).join('')}</div>`;
-const netBtn = () => `<button class="net ${S.busy ? 'bz' : S.net ? '' : 'off'}" data-a="sync"><i></i>${S.busy ? 'جارٍ الإرسال' : S.net ? 'متصل' : 'دون اتصال'}</button>`;
+const netBtn = () => `<button class="net ${S.busy ? 'bz' : S.net ? '' : 'off'}" data-a="sync"><i></i><span>${S.busy ? 'جارٍ الإرسال' : S.net ? 'متصل' : 'دون اتصال'}<small>نسخة ${VER}</small></span></button>`;
 const head = (t, p, back) => `<div class="hd">${back ? `<button class="ic" data-a="back" aria-label="رجوع">${ic(I.back)}</button>` : '<span class="em"></span>'}<div><h2>${t}</h2><p>${p}</p></div>${netBtn()}${back ? '' : `<button class="ic" data-a="acc" aria-label="الحساب">${ic(I.user)}</button>`}</div>`;
 const nav = () => `<nav class="nv">${[['home', 'مهامي'], ['map', 'الخريطة'], ...(S.me.admin ? [['team', 'الإسناد']] : []), ['out', 'الإرسال']].map(([v, t]) => { const n = v === 'out' ? waiting().length + bad().length : 0; return `<button data-a="tab" data-v="${v}" class="${S.v === v ? 'on' : ''}">${ic(I[v])}${t}${n ? `<b>${n}</b>` : ''}</button>`; }).join('')}</nav>`;
 
@@ -316,13 +317,45 @@ function find(t) {
 function fly(r) { S.hit = r.id; S.sh = null; G.v = { x: r.x, y: r.y, k: Math.max(1.2, Math.min(3, 150 / Math.max(r.x1 - r.x0, r.y1 - r.y0, 40))) }; draw(); }
 const mapBox = () => S.map ? `<div class="mp"><canvas id="mc" role="img" aria-label="خريطة الشواخص"></canvas><button class="ly" data-a="sat" aria-pressed="${satOn()}">${satOn() ? 'إخفاء الصورة الجوية' : 'صورة جوية'}</button>${satOn() ? '<span class="at">© Esri, Maxar</span>' : ''}${S.v === 'tn' ? '<span class="nh" id="nh" hidden>قرّب لتظهر أرقام الخيام</span>' : ''}<div class="zb"><button data-a="zin" aria-label="تكبير">+</button><button data-a="zout" aria-label="تصغير">−</button></div>${S.v === 'map' ? `<button class="loc" data-a="locate" aria-label="موقعي على الخريطة">${ic('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')}</button>` : ''}</div>` : `<div class="cd"><p>${S.mapErr || 'جارٍ تحميل الخريطة…'}</p>${S.mapErr ? '<button class="b o" data-a="remap" style="margin-top:10px">إعادة المحاولة</button>' : ''}</div>`;
 let mapping = null;
-/** تُحفظ الخريطة على الهاتف وتعمل دون اتصال، وتُحدّث مرة في اليوم */
+/** الخريطة ومخطط الخيام يُحفظان على الهاتف. لا يُستخدمان في التسجيل إلا إذا طابق ترقيمهما ترقيم السيرفر */
+const mapOld = () => !S.map || S.map.tv !== S.me.tv || Date.now() - new Date(S.map.t) >= 864e5, tnOld = () => !S.tn || S.tn.v !== S.me.tv;
+const tReady = c => !tnOld() && S.map && S.map.tv === S.me.tv && nTent(c) > 0 && (campIdx()[c] || []).length === nTent(c);
 function loadMap(force) {
-  if (mapping || !S.token || !force && S.map && S.map.tv === S.me.tv && Date.now() - new Date(S.map.t) < 864e5) return mapping;
+  if (mapping || !S.token || !S.me || !force && !mapOld() && !tnOld()) return mapping;
   S.mapErr = '';
-  mapping = call('map').then(async m => { S.map = m; await kv.set('map', m); if (!S.tn || S.tn.v !== m.tv) { call('tents').then(async t => { S.tn = t; G.tents = null; if (S.v === 'tn' || S.v === 'site') R(); else paint(); await kv.set('tents', t); }).catch(() => {}); } }, e => { if (e.message === 'AUTH') return relogin(); if (!S.map) S.mapErr = 'تعذّر تحميل الخريطة. تأكد من الشبكة.'; }).then(() => { mapping = null; if (['map', 'asg', 'tn', 'home', 'site'].includes(S.v) && !S.sh) R(); });
+  if (S.tn && S.map && (tnOld() || S.map.tv !== S.me.tv)) newer(true); // تغيّر الترقيم: قد يحتاج إلى نسخة أحدث من التطبيق أيضًا
+  const m = force || mapOld() ? call('map').then(async m => { S.map = m; await kv.set('map', m).catch(() => {}); }) : null;
+  const t = tnOld() ? call('tents').then(async t => { S.tn = t; G.tents = null; if (S.v === 'tn') { G.v = null; S.ns = new Set(); } await kv.set('tents', t).catch(() => {}); }) : null;
+  mapping = Promise.allSettled([m, t]).then(r => {
+    mapping = null;
+    const e = r.map(x => x.reason).find(Boolean);
+    if (e && e.message === 'AUTH') return relogin();
+    if (e) S.mapErr = 'تعذّر تحميل الخريطة. تأكد من الشبكة.';
+    if (['map', 'asg', 'tn', 'home', 'site'].includes(S.v) && !S.sh) R();
+  });
   return mapping;
 }
+
+/* ---------- تحديث التطبيق نفسه ---------- */
+let asked = 0, fresh = 0; // fresh: رقم النسخة الأحدث الجاهزة على الهاتف
+/** يسأل عن نسخة أحدث عند فتح التطبيق والعودة إليه، وكل عشر دقائق وهو مفتوح */
+function newer(now) {
+  if (!('serviceWorker' in navigator) || !now && Date.now() - asked < 6e4) return;
+  asked = Date.now(); navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+}
+/** لا يُعاد فتح الصفحة أثناء تصوير أو كتابة أو اختيار خيام أو حفظ */
+const canRenew = () => !S.sh && !S.wait && !S.busy && !S.raw && (['load', 'home', 'map', 'out', 'team', 'site', 'obj', 'notes'].includes(S.v) || S.v === 'tn' && !S.ns.size || S.v === 'login' && !($('#pw') && $('#pw').value));
+function renew() {
+  if (fresh <= VER || !canRenew() || sessionStorage.getItem('up') === String(fresh)) return;
+  try { sessionStorage.setItem('up', fresh); sessionStorage.setItem('at', JSON.stringify({ v: S.v, c: S.c, k: S.k, m: S.m, sm: S.sm })); } catch (e) { return; }
+  location.reload();
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if (!e.data || !e.data.ver) return;
+  if (e.ports[0]) e.ports[0].postMessage(VER); // هذه النسخة تختار وقت إعادة الفتح بنفسها
+  fresh = Math.max(fresh, e.data.ver); renew();
+});
+setInterval(() => { renew(); if (!document.hidden && Date.now() - asked > 6e5) newer(); }, 3000);
 
 /* ---------- الإسناد (للمدير) ---------- */
 const shown = r => (!S.fc || r.co === S.fc) && (!S.fs || r.sq === S.fs) && (!S.fo || !owner(r.id) || S.ps.has(r.id));
@@ -345,7 +378,7 @@ V.map = () => head('الخريطة', S.hit ? `الشاخص ${LE(S.hit)}` : 'كل
 
 
 V.load = () => '<div class="lo"></div>';
-V.login = () => `<div class="lo"><div class="bx"><img src="logo.png" alt="شركة جمال بكر حريري للاستشارات الهندسية"><h2>متابعة التنفيذ حج 48</h2>${moved()}${S.msg ? `<p class="er" role="alert">${esc(S.msg)}</p>` : ''}<form data-f="login"><label class="fd">البريد الإلكتروني<input id="em" type="email" autocomplete="username" dir="ltr" required value="${esc(S.em)}"></label><label class="fd">كلمة المرور<input id="pw" type="password" autocomplete="current-password" dir="ltr" required></label><button class="b" ${S.wait ? 'disabled' : ''}>${S.wait ? 'جارٍ الدخول…' : 'دخول'}</button></form>${inst()}<p class="sm" style="text-align:center">استخدم حساب داش بورد متابعة التنفيذ نفسه</p></div></div>`;
+V.login = () => `<div class="lo"><div class="bx"><img src="logo.png" alt="شركة جمال بكر حريري للاستشارات الهندسية"><h2>متابعة التنفيذ حج 48</h2>${moved()}${S.msg ? `<p class="er" role="alert">${esc(S.msg)}</p>` : ''}<form data-f="login"><label class="fd">البريد الإلكتروني<input id="em" type="email" autocomplete="username" dir="ltr" required value="${esc(S.em)}"></label><label class="fd">كلمة المرور<input id="pw" type="password" autocomplete="current-password" dir="ltr" required></label><button class="b" ${S.wait ? 'disabled' : ''}>${S.wait ? 'جارٍ الدخول…' : 'دخول'}</button></form>${inst()}<p class="sm" style="text-align:center">استخدم حساب داش بورد متابعة التنفيذ نفسه<br>نسخة ${VER}</p></div></div>`;
 const site = camp => { const ws = S.me.wc.filter(w => w.camp === camp), wcC = [0, 0, 0, 0, 0]; let late = 0; ws.forEach(w => { sum(w).forEach((x, i) => { wcC[i] += x; }); late += lateN(w); }); const t = (S.me.tents || {})[camp] && titems().length ? tSum(camp) : null, all = wcC.map((x, i) => x + (t ? t.c[i] : 0)); return { ws, wcC, t, late: late + (t ? t.late : 0), pend: wcC[3] + (t ? titems().filter(m => tCnt(camp, m[0])[3]).length : 0), st: all[0] === all.reduce((a, b) => a + b, 0) ? 0 : all[2] === all.reduce((a, b) => a + b, 0) ? 2 : 1 }; };
 const pct = c => { const n = c.reduce((a, b) => a + b, 0), p = n ? c[2] / n * 100 : 0; return (p && p < 1 ? 'أقل من 1' : Math.floor(p)) + '%'; };
 /* ---------- الملاحظات ---------- */
@@ -387,8 +420,12 @@ V.site = () => {
 /** اختيار الخيام لبند واحد */
 V.tn = () => {
   const m = item(S.m), n = S.ns.size;
+  if (!tReady(S.c)) {
+    const none = !tnOld() && S.map && S.map.tv === S.me.tv && !mapping;
+    return head(esc(m[1]), `الشاخص ${LE(S.c)}`, 1) + `<div class="bd"><div class="cd"><h3>${none ? 'لا توجد خيام لهذا الشاخص' : mapping ? 'جارٍ تحميل خيام الشاخص…' : 'لم تُحمّل خيام الشاخص'}</h3><p>${none ? 'لا يظهر لهذا الشاخص خيام على المخطط، فلا يمكن التسجيل عليه. أبلغ مدير المشروع.' : mapping ? 'يُحمّل المخطط مرة واحدة، ثم يعمل دون اتصال.' : 'تأكد من الشبكة ثم اضغط «إعادة المحاولة».'}</p>${mapping ? '' : '<button class="b o" data-a="remap" style="margin-top:10px">إعادة المحاولة</button>'}</div></div>`;
+  }
   return head(esc(m[1]), `الشاخص ${LE(S.c)} · <span id="tc"></span>`, 1) + `<div class="bd mb"><div class="b2"><button class="b o sm2" data-a="tall">كل الخيام</button><button class="b o sm2" data-a="tnone">إلغاء التحديد</button><button class="b o sm2 ${S.paint ? 'on' : ''}" data-a="paint" aria-pressed="${!!S.paint}">تحديد بالسحب</button></div>
-  ${S.tn ? mapBox() : '<div class="cd"><p>جارٍ تحميل مخطط الخيام. يحتاج إلى اتصال أول مرة فقط.</p></div>'}<div class="lg">${[0, 1, 3, 2].map(i => `<span><i style="background:${SC[i]}"></i>${SN[i]}</span>`).join('')}</div></div><div class="b2 ft"><button class="b" style="background:#E0A030;color:#1f2733" data-a="cam" data-v="1" data-n="1">قيد التنفيذ، صورة</button><button class="b k" data-a="cam" data-v="2" data-n="1">تم التنفيذ، صورة</button><button class="b o" style="grid-column:1/-1" data-a="note" data-v="${esc(S.m)}" data-n="1">إضافة ملاحظة على الخيام المحددة</button></div>`;
+  ${mapBox()}<div class="lg">${[0, 1, 3, 2].map(i => `<span><i style="background:${SC[i]}"></i>${SN[i]}</span>`).join('')}</div></div><div class="b2 ft"><button class="b" style="background:#E0A030;color:#1f2733" data-a="cam" data-v="1" data-n="1">قيد التنفيذ، صورة</button><button class="b k" data-a="cam" data-v="2" data-n="1">تم التنفيذ، صورة</button><button class="b o" style="grid-column:1/-1" data-a="note" data-v="${esc(S.m)}" data-n="1">إضافة ملاحظة على الخيام المحددة</button></div>`;
 };
 function tcount() { const e = $('#tc'); if (e) e.textContent = S.ns.size ? `المحدد ${S.ns.size} من ${nTent(S.c)}` : 'اضغط على الخيام لتحديدها'; document.querySelectorAll('[data-n]').forEach(b => { b.disabled = !S.ns.size; }); }
 /* ---------- الحضور ---------- */
@@ -428,7 +465,7 @@ const SH = {
     return `<h3>الشاخص ${LE(r.id)}</h3><p class="sm">${esc(r.co || 'دون شركة')} · المربع ${LE(r.sq || '—')}<br>${[r.n && cnt(r.n, 'دورة مياه واحدة', 'دورتا مياه', 'دورات مياه'), n && n + ' خيمة'].filter(Boolean).join(' · ')}${!r.path ? '<br>لا توجد حدود مرسومة لهذا الشاخص، وموقعه من مواقع دوراته.' : r.ap ? '<br>الحدود تقريبية من مخطط الخيام.' : ''}</p>${my ? `<p>${x.late ? cnt(x.late, 'بند متأخر', 'بندان متأخران', 'بنود متأخرة') : SN[x.st]}</p><button class="b" data-a="site" data-v="${esc(r.id)}">فتح الشاخص</button>` : '<p>هذا الشاخص غير مسند إليك.</p>'}<button class="b o" data-a="close">إغلاق</button>`;
   },
   move: () => { const m = diff().add.filter(a => a[1]).map(a => [a[0], owner(a[0]).name]), by = {}; m.forEach(([c, n]) => (by[n] = by[n] || []).push(c)); return `<h3>نقل شواخص من مراقب آخر</h3><p>لكل شاخص مراقب واحد. ستُنقل هذه الشواخص، وتبقى سجلاتها كما هي:</p>${Object.entries(by).map(([n, l]) => `<div class="cd"><h3>من ${esc(n)} (${l.length})</h3><p class="sm">${l.slice(0, 30).map(LE).join('، ')}${l.length > 30 ? '…' : ''}</p></div>`).join('')}<button class="b" data-a="doasg">نقل وحفظ</button><button class="b o" data-a="close">إلغاء</button>`; },
-  acc: () => `<h3>${esc(S.me.name)}</h3><p class="sm">${LE(S.me.email)}<br>آخر تحديث للبيانات ${L(hm(new Date(S.me.t)))}، ${greg(new Date(S.me.t))}</p>${S.me.admin ? '<button class="b o" data-a="pick">اختيار الشواخص</button>' : ''}${S.me.admin && S.me.trial ? '<button class="b x" data-a="askclear">مسح سجلات التجربة</button>' : ''}<button class="b o" data-a="logout">تسجيل الخروج</button><button class="b" data-a="close">إغلاق</button>`,
+  acc: () => `<h3>${esc(S.me.name)}</h3><p class="sm">${LE(S.me.email)}<br>نسخة التطبيق ${VER} · آخر تحديث للبيانات ${L(hm(new Date(S.me.t)))}، ${greg(new Date(S.me.t))}</p>${S.me.admin ? '<button class="b o" data-a="pick">اختيار الشواخص</button>' : ''}${S.me.admin && S.me.trial ? '<button class="b x" data-a="askclear">مسح سجلات التجربة</button>' : ''}<button class="b o" data-a="logout">تسجيل الخروج</button><button class="b" data-a="close">إغلاق</button>`,
   clear: () => `<h3>مسح سجلات التجربة</h3><p>تعود كل البنود التي سُجّلت من التطبيق إلى حالتها السابقة، وتُنقل صورها إلى سلة المهملات في Drive.</p><button class="b x" data-a="clear" ${S.wait ? 'disabled' : ''}>${S.wait ? 'جارٍ المسح…' : 'مسح السجلات'}</button><button class="b" data-a="close">إلغاء</button>`,
   out: () => `<h3>تسجيلات لم تُرسل</h3><p>على الهاتف ${cnt(waiting().length, 'تسجيل واحد لم يُرسل', 'تسجيلان لم يُرسلا', 'تسجيلات لم تُرسل')}. ستبقى محفوظة، وتُرسل عندما تدخل بالحساب نفسه.</p><button class="b x" data-a="logout2">خروج</button><button class="b" data-a="close">إلغاء</button>`
 };
@@ -482,7 +519,7 @@ const PHONE = IOS || ANDROID, pick = document.createElement('input');
 let openAt = 0, asking = false;
 pick.type = 'file'; pick.id = 'pick'; pick.accept = 'image/*'; pick.setAttribute('capture', 'environment'); pick.hidden = true; document.body.appendChild(pick);
 function phoneCam() { stopCam(); if (!S.own) { S.own = true; R(); } startGps(); gpsText(); openAt = Date.now(); G.img.clear(); G.tents = null; // تُترك الذاكرة للكاميرا
-  kv.set('cam', { t: openAt, c: S.c, k: S.k, m: S.m, to: S.to, ns: [...S.ns], nt: S.nt }).catch(() => {}); pick.value = ''; pick.click(); }
+  kv.set('cam', { t: openAt, c: S.c, k: S.k, m: S.m, to: S.to, ns: [...S.ns], tv: S.tn && S.tn.v, nt: S.nt }).catch(() => {}); pick.value = ''; pick.click(); }
 pick.addEventListener('change', async () => {
   const f = pick.files[0]; if (!f || !live()) return; kv.del('cam').catch(() => {});
   const say = t => { const e = $('#mt'); if (e) e.textContent = t; };
@@ -575,7 +612,7 @@ async function sync(quiet) {
   }
   S.busy = false; R();
 }
-async function refresh() { const m = await call('boot'); S.me = m; S.net = true; await kv.set('me', m); }
+async function refresh() { const m = await call('boot'); S.me = m; S.net = true; await kv.set('me', m); loadMap(); }
 async function relogin() { S.token = null; S.team = null; await kv.del('token'); Object.assign(S, { v: 'login', sh: null, em: S.me ? S.me.email : '', msg: 'انتهت الجلسة. سجّل الدخول من جديد، وتسجيلاتك محفوظة على الهاتف.' }); R(); }
 
 /* ---------- الأوامر ---------- */
@@ -584,7 +621,7 @@ const A = {
   tab: d => { stopCam(); stopGps(); if (d.v === 'team') loadTeam(); if (d.v === 'map') loadMap(); if (S.v !== d.v) { G.v = null; S.hit = null; go(d.v); } }, back: () => history.back(), ft: d => { S.ft = d.v; R(); }, open: d => { go('obj', { k: d.v }); warmGps(); },
   site: d => { if (S.c !== d.v) S.sm = 'w'; go('site', { c: d.v }); warmGps(); }, smode: d => { S.sm = d.v; R(); },
   titem: d => { loadMap(); G.v = null; go('tn', { m: d.v, k: 't:' + S.c, ns: new Set(), paint: false }); },
-  tall: () => { const a = tStat(S.c, S.m); S.ns = new Set(); for (let i = 1; i < a.length; i++) if (a[i] !== 2) S.ns.add(i); tcount(); draw(); if (S.ns.size < a.length - 1) toast('حُددت كل الخيام ما عدا المعتمد منها'); }, tnone: () => { S.ns.clear(); tcount(); draw(); }, paint: () => { S.paint = !S.paint; R(); },
+  tall: () => { if (!tReady(S.c)) return R(); const a = tStat(S.c, S.m); S.ns = new Set(); for (let i = 1; i < a.length; i++) if (a[i] !== 2) S.ns.add(i); tcount(); draw(); if (S.ns.size < a.length - 1) toast('حُددت كل الخيام ما عدا المعتمد منها'); }, tnone: () => { if (!S.ns.size) return toast('لا توجد خيام محددة'); S.ns.clear(); tcount(); draw(); }, paint: () => { S.paint = !S.paint; toast(S.paint ? 'مرّر إصبعك على الخيام لتحديدها. للتحريك استخدم إصبعين.' : 'توقف التحديد بالسحب'); },
   days: () => { S.sh = null; go('days'); loadDay(); }, day: d => loadDay(new Date(+new Date(S.day.day + 'T12:00:00Z') + d.v * 864e5).toISOString().slice(0, 10)),
   att: async d => {
     if (S.wait) return; if (!navigator.geolocation) return toast('هذا المتصفح لا يدعم تحديد الموقع');
@@ -598,7 +635,7 @@ const A = {
   cam: d => { S.nt = null; openCam(+d.v); },
   notes: d => { S.nc = d.v; S.nf = 0; go('notes'); }, nf: d => { S.nf = +d.v; R(); },
   note: d => {
-    if (d.c) { if (!S.map && !nTent(d.c)) return toast('انتظر تحميل الخريطة ثم حاول مرة أخرى'); if (!S.tn) return toast('جارٍ تحميل مخطط الخيام. حاول بعد لحظات.'); S.k = 't:' + d.c; S.ns = new Set(Array.from({ length: nTent(d.c) }, (_, i) => i + 1)); }
+    if (d.c) { if (!tReady(d.c)) { loadMap(); return toast(mapping ? 'جارٍ تحميل مخطط الخيام. حاول بعد لحظات.' : S.net ? 'لا توجد خيام لهذا الشاخص على المخطط' : 'يلزم اتصال مرة واحدة لتحميل مخطط الخيام'); } S.k = 't:' + d.c; S.ns = new Set(Array.from({ length: nTent(d.c) }, (_, i) => i + 1)); }
     const x = new Date(Date.now() + 108e5 + 3 * 864e5); S.nt = { it: d.v || '', txt: '', due: x.toISOString().slice(0, 10) }; go('note'); warmGps();
   },
   notecam: () => { if (!S.nt.txt.trim()) { toast('اكتب وصف الملاحظة أولًا'); return $('#nx').focus(); } if (!S.nt.due) return toast('حدد موعد الإصلاح'); openCam(0); },
@@ -660,15 +697,14 @@ app.addEventListener('change', e => {
 });
 app.addEventListener('input', e => { if (e.target.dataset.i === 'nx') S.nt.txt = e.target.value; if (e.target.dataset.i === 'mf') { const t = norm(e.target.value), r = G.d && G.d.find(x => norm(x.id) === t); if (r) fly(r); } });
 addEventListener('resize', mount);
-addEventListener('online', () => { S.net = true; again = 0; if (S.me) { R(); sync(true); } });
+addEventListener('online', () => { S.net = true; again = 0; if (S.me) { R(); sync(true); loadMap(); } newer(); });
 addEventListener('offline', () => { S.net = false; if (S.me) R(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCam(); stopGps(); } else { if (live()) startCam(); else if (S.v === 'shot' && S.raw) startGps(); sync(true); if (S.me && S.token && S.net && !live() && !S.busy && Date.now() - new Date(S.me.t) > 6e5) refresh().then(() => { if (!S.sh && ['home', 'map', 'out', 'site', 'notes'].includes(S.v)) R(); }).catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCam(); stopGps(); } else { newer(); if (S.me && S.token && !live()) loadMap(); if (live()) startCam(); else if (S.v === 'shot' && S.raw) startGps(); sync(true); if (S.me && S.token && S.net && !live() && !S.busy && Date.now() - new Date(S.me.t) > 6e5) refresh().then(() => { if (!S.sh && ['home', 'map', 'out', 'site', 'notes'].includes(S.v)) R(); }).catch(() => {}); } });
 
 (async () => {
   if ('serviceWorker' in navigator) {
-    // عند وصول نسخة جديدة يُعاد فتح الصفحة مرة واحدة، ما لم يكن المراقب في منتصف تسجيل
-    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (['load', 'home', 'map', 'out', 'team'].includes(S.v) && !S.sh && !S.wait) location.reload(); });
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    asked = Date.now(); navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('ver');
   }
   R();
   try { let st; [S.token, S.me, S.q, S.map, S.tn, st] = await Promise.all([kv.get('token'), kv.get('me'), qAll(), kv.get('map'), kv.get('tents'), kv.get('sat')]); S.sat = st !== false; } catch (e) { S.msg = 'لا يسمح هذا المتصفح بالحفظ على الهاتف. افتح الصفحة من متصفح Chrome دون وضع التصفح الخفي.'; }
@@ -676,7 +712,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sto
   S.v = 'home'; history.replaceState({ v: 'home', d: 0 }, ''); R();
   // أغلق الهاتف التطبيق والكاميرا مفتوحة: يعود إلى البند والخيام المختارة نفسها
   const cm = await kv.get('cam').catch(() => null);
-  if (cm) { kv.del('cam'); if (Date.now() - cm.t < 9e5 && S.v === 'home') { Object.assign(S, { c: cm.c, m: cm.m, k: cm.k, ns: new Set(cm.ns), nt: cm.nt }); if (W(cm.k) && (cm.nt || item(cm.m))) { if (cm.nt) { S.nc = ''; S.nf = 0; } go(cm.nt ? cm.nt.id ? 'notes' : 'note' : isT(cm.k) ? 'tn' : 'obj', {}); S.own = true; go('cam', { to: cm.to }); startCam(); const e = $('#mt'); if (e) e.textContent = 'أغلق الهاتف التطبيق أثناء التصوير. اختيارك محفوظ، صوّر مرة أخرى.'; } } }
+  if (cm) { kv.del('cam'); if (Date.now() - cm.t < 9e5 && S.v === 'home' && (!isT(cm.k || '') || cm.tv === S.me.tv && !tnOld())) { Object.assign(S, { c: cm.c, m: cm.m, k: cm.k, ns: new Set(cm.ns), nt: cm.nt }); if (W(cm.k) && (cm.nt || item(cm.m))) { if (cm.nt) { S.nc = ''; S.nf = 0; } go(cm.nt ? cm.nt.id ? 'notes' : 'note' : isT(cm.k) ? 'tn' : 'obj', {}); S.own = true; go('cam', { to: cm.to }); startCam(); const e = $('#mt'); if (e) e.textContent = 'أغلق الهاتف التطبيق أثناء التصوير. اختيارك محفوظ، صوّر مرة أخرى.'; } } }
+  // بعد تحديث التطبيق يعود إلى الشاشة نفسها
+  let at = null; try { at = JSON.parse(sessionStorage.getItem('at')); sessionStorage.removeItem('at'); } catch (e) { /* لا شيء محفوظ */ }
+  if (at && S.v === 'home' && ['site', 'tn', 'obj', 'map', 'out', 'notes'].includes(at.v) && (!['site', 'tn'].includes(at.v) || S.me.camps[at.c]) && (at.v !== 'obj' || W(at.k)) && (at.v !== 'tn' || item(at.m))) { if (at.v === 'tn') go('site', { c: at.c, sm: at.sm }); go(at.v, { c: at.c, k: at.k, m: at.m, sm: at.sm }); }
   if (!navigator.onLine) return;
   try { S.busy = true; R(); await refresh(); S.busy = false; R(); sync(true); loadMap(); } catch (e) { S.busy = false; if (e.message === 'AUTH') return relogin(); if (!(e instanceof Srv)) S.net = false; R(); }
 })();
