@@ -115,7 +115,7 @@ addEventListener('appinstalled', () => { ask = null; S.sh = null; toast('ثُب�
 const V = {};
 /* ---------- الخريطة ---------- */
 // رسم واحد لشاشتي «الخريطة» و«الإسناد»: تحريك بإصبع، وتكبير بإصبعين، وضغطة للاختيار
-const PX = 8, ZMAX = 14;
+const PX = 8, ZMAX = 14, WEAK = (navigator.deviceMemory || 4) <= 3, DP = () => Math.min(WEAK ? 1.5 : 2.5, devicePixelRatio || 1), TILES = WEAK ? 70 : 160;
 function geo() {
   if (!S.map || G.src === S.map) return G.d;
   G.src = S.map; G.v = null; G.tents = null;
@@ -151,7 +151,7 @@ const xLon = (x, n) => x / n * 360 - 180, yLat = (y, n) => Math.atan(Math.sinh(M
 function sat(g, X, Y, dp) {
   const v = G.v, a = G.L([v.x - G.w / 2 / v.k, v.y - G.h / 2 / v.k]), b = G.L([v.x + G.w / 2 / v.k, v.y + G.h / 2 / v.k]);
   const z1 = Math.max(12, Math.min(19, Math.ceil(Math.log2(145700 * v.k * Math.min(dp, 1.6)) - .3)));
-  for (const z of z1 > 14 ? [z1 - 3, z1] : [z1]) {
+  for (const z of z1 > 14 && !WEAK ? [z1 - 3, z1] : [z1]) {
     const n = 2 ** z;
     for (let x = Math.floor(lonX(a[0], n)); x <= lonX(b[0], n); x++) for (let y = Math.floor(latY(a[1], n)); y <= latY(b[1], n); y++) {
       const u = TILE(z, x, y); let i = G.img.get(u);
@@ -162,7 +162,7 @@ function sat(g, X, Y, dp) {
       g.drawImage(i, l, t, Math.ceil(X(q[0]) * dp) - l, Math.ceil(Y(q[1]) * dp) - t);
     }
   }
-  while (G.img.size > 260) G.img.delete(G.img.keys().next().value);
+  while (G.img.size > TILES) G.img.delete(G.img.keys().next().value);
 }
 const poly6 = (k, x, y) => k[0] + k[1] * x + k[2] * y + k[3] * x * y + k[4] * x * x + k[5] * y * y;
 function tentQuad(i) {
@@ -192,6 +192,7 @@ function scale(f, px, py) { // يبقى ما تحت الإصبع في مكانه
 }
 const owner = id => S.team && S.team.find(p => p.camps.includes(id));
 /** [لون التعبئة، شفافيتها، لون الحد، شاخص مميز؟] */
+const satOn = () => S.v === 'tn' ? !!S.tsat : S.sat;
 function look(r) {
   const base = S.sat ? ['#fff', .1, '#ffe9bd', 0] : ['#f3ede2', 1, '#8d7a5c', 0];
   if (S.v === 'asg') {
@@ -200,22 +201,30 @@ function look(r) {
     if (!shown(r)) return ['#101e34', S.sat ? .45 : .12, 'rgba(255,255,255,.25)', -1];
     return o && o.email !== S.who ? ['#8f6fd0', .6, '#fff', 0] : base;
   }
-  if (!S.me.camps[r.id]) return S.v === 'tn' ? ['#fff', 0, 'rgba(255,255,255,.4)', -1] : base;
-  if (S.v === 'tn') return ['#fff', r.id === S.c ? .12 : 0, r.id === S.c ? '#FFC83D' : 'rgba(255,255,255,.4)', r.id === S.c ? 1 : -1];
+  if (S.v === 'tn') return ['#fff', S.tsat ? .12 : .6, S.tsat ? '#FFC83D' : '#B39465', 1];
+  if (!S.me.camps[r.id]) return base;
   const x = S.lk[r.id] || (S.lk[r.id] = site(r.id));
   return [x.late ? '#9E2A2B' : SC[x.st], .62, '#fff', 1];
 }
 let raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
-function draw() {
+/** أثناء السحب على هاتف بطيء تتحرك آخر صورة مرسومة نفسها، ثم يُعاد الرسم عند التوقف */
+let rest = 0;
+function slide() {
+  const cv = $('#mc'), o = G.o, v = G.v; if (!cv || !o || G.ms < 25) return paint();
+  const f = v.k / o.k; cv.style.transform = `translate(${G.w / 2 * (1 - f) + (o.x - v.x) * v.k}px,${G.h / 2 * (1 - f) + (o.y - v.y) * v.k}px) scale(${f})`;
+  clearTimeout(rest); rest = setTimeout(paint, 110);
+}
+function draw() { const t = performance.now(); clearTimeout(rest); render(); G.ms = performance.now() - t; G.o = G.v && { ...G.v }; const cv = $('#mc'); if (cv) cv.style.transform = ''; }
+function render() {
   const cv = $('#mc'); if (!cv || !G.v) return;
-  const dp = Math.min(3, devicePixelRatio || 1), g = cv.getContext('2d'), v = G.v, X = x => (x - v.x) * v.k + G.w / 2, Y = y => (y - v.y) * v.k + G.h / 2;
+  const dp = DP(), g = cv.getContext('2d'), v = G.v, X = x => (x - v.x) * v.k + G.w / 2, Y = y => (y - v.y) * v.k + G.h / 2;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
   S.lk = {}; // يُحسب مرة لكل رسم
-  const l = G.d.filter(r => X(r.x1) > -20 && X(r.x0) < G.w + 20 && Y(r.y1) > -20 && Y(r.y0) < G.h + 20).map(r => [r, look(r)]).sort((a, b) => a[1][3] - b[1][3]);
+  const l = G.d.filter(r => (S.v !== 'tn' || r.id === S.c) && X(r.x1) > -20 && X(r.x0) < G.w + 20 && Y(r.y1) > -20 && Y(r.y0) < G.h + 20).map(r => [r, look(r)]).sort((a, b) => a[1][3] - b[1][3]);
   const world = () => g.setTransform(dp * v.k, 0, 0, dp * v.k, dp * (G.w / 2 - v.x * v.k), dp * (G.h / 2 - v.y * v.k));
   g.lineJoin = 'round';
-  if (S.sat) sat(g, X, Y, dp);
-  if (v.k > .7 && tents()) {
+  if (satOn()) sat(g, X, Y, dp);
+  if (S.v !== 'tn' && v.k > (WEAK ? 1.1 : .7) && tents()) {
     world(); g.fillStyle = S.sat ? 'rgba(255,255,255,.72)' : '#fff'; g.strokeStyle = '#6f6555'; g.lineWidth = .7 / v.k;
     for (const t of G.tents) if (X(t.x + 170) > 0 && X(t.x - 20) < G.w && Y(t.y + 170) > 0 && Y(t.y - 20) < G.h) { g.fill(t.p); if (v.k > 1.2) g.stroke(t.p); }
   }
@@ -231,12 +240,13 @@ function draw() {
     used.push([x, y, w, z]); g.font = `800 ${z}px Almarai, Tahoma, sans-serif`; g.lineWidth = 3.5; g.strokeStyle = own ? '#fff' : 'rgba(255,255,255,.88)'; g.strokeText(t, x, y); g.fillStyle = own ? '#9a1d1d' : '#14294a'; g.fillText(t, x, y);
   };
   if (S.v === 'tn') { // خيام الشاخص وحالة كل خيمة في البند
-    const a = tStat(S.c, S.m);
+    const a = tStat(S.c, S.m); let hid = 0;
     for (const t of campTents(S.c)) {
       const on = S.ns.has(t.n); g.beginPath(); t.q.forEach((q, i) => i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.closePath();
-      g.fillStyle = on ? '#1E5FBF' : SC[a[t.n]]; g.globalAlpha = on ? .95 : .8; g.fill(); g.globalAlpha = 1; g.lineWidth = on ? 2.5 : 1; g.strokeStyle = '#fff'; g.stroke();
-      const z = Math.min(14, t.w * v.k * .42); if (z >= 7.5) { g.font = `800 ${z}px Almarai, Tahoma, sans-serif`; g.fillStyle = '#fff'; g.fillText(t.n, X(t.x), Y(t.y) + 1); }
+      g.fillStyle = on ? '#1E5FBF' : SC[a[t.n]]; g.globalAlpha = 1; g.fill(); g.globalAlpha = 1; g.lineWidth = on ? 2.5 : 1; g.strokeStyle = '#fff'; g.stroke();
+      const z = Math.min(15, t.w * v.k * (t.n > 99 ? .46 : .56)); if (z < 6.5) hid++; else { g.font = `800 ${z}px Almarai, Tahoma, sans-serif`; g.fillStyle = '#fff'; g.fillText(t.n, X(t.x), Y(t.y) + 1); }
     }
+    const e = $('#nh'); if (e) e.hidden = hid < a.length / 3;
   }
   // دورات شواخصك وأرقامها
   if (S.v === 'map' && v.k > .6) S.me.wc.forEach(w => {
@@ -254,7 +264,7 @@ function draw() {
 }
 function mount() { // يُستدعى بعد كل رسم للشاشة
   const cv = $('#mc'); if (!cv || !geo()) return;
-  const b = cv.parentNode.getBoundingClientRect(), dp = Math.min(3, devicePixelRatio || 1);
+  const b = cv.parentNode.getBoundingClientRect(), dp = DP();
   G.w = b.width; G.h = b.height; cv.width = Math.round(b.width * dp); cv.height = Math.round(b.height * dp);
   if (!G.v && S.v === 'tn') { const l = campTents(S.c); frame(l.length ? [{ x0: Math.min(...l.map(t => t.x)) - 8, x1: Math.max(...l.map(t => t.x)) + 8, y0: Math.min(...l.map(t => t.y)) - 8, y1: Math.max(...l.map(t => t.y)) + 8 }] : G.d.filter(r => r.id === S.c), 12, 6); }
   if (!G.v) frame(S.v === 'asg' && S.ps.size ? G.d.filter(r => S.ps.has(r.id)) : G.d);
@@ -264,7 +274,7 @@ function mount() { // يُستدعى بعد كل رسم للشاشة
 document.fonts.load('800 12px Almarai', '1').then(() => paint()).catch(() => {});
 function touch(cv) {
   const pt = new Map(); let mv = 0, t0 = 0, many = false;
-  const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  const at = e => { const b = cv.parentNode.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (!pt.size) { mv = 0; t0 = Date.now(); many = false; } else many = true; pt.set(e.pointerId, at(e)); });
   cv.addEventListener('pointermove', e => {
     if (!pt.has(e.pointerId)) return;
@@ -275,11 +285,11 @@ function touch(cv) {
       G.v.x -= (m1[0] - m0[0]) / G.v.k; G.v.y -= (m1[1] - m0[1]) / G.v.k;
       scale(Math.hypot(b[0] - o[0], b[1] - o[1]) / Math.max(1, Math.hypot(a[0] - o[0], a[1] - o[1])), ...m1);
     }
-    pt.set(e.pointerId, b); paint();
+    pt.set(e.pointerId, b); slide();
   });
   const up = e => { const p = pt.get(e.pointerId); pt.delete(e.pointerId); if (e.type === 'pointerup' && p && !pt.size && !many && mv <= PX && Date.now() - t0 < 700) tap(...p); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', e => { e.preventDefault(); scale(Math.exp(-e.deltaY * .0015), ...at(e)); paint(); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); scale(Math.exp(-e.deltaY * .0015), ...at(e)); slide(); }, { passive: false });
 }
 function tentAt(px, py) {
   const v = G.v, x = (px - G.w / 2) / v.k + v.x, y = (py - G.h / 2) / v.k + v.y;
@@ -300,7 +310,7 @@ function find(t) {
   return G.d.find(r => N(r) === t) || G.d.find(r => N(r).startsWith(t));
 }
 function fly(r) { S.hit = r.id; S.sh = null; G.v = { x: r.x, y: r.y, k: Math.max(1.2, Math.min(3, 150 / Math.max(r.x1 - r.x0, r.y1 - r.y0, 40))) }; draw(); }
-const mapBox = () => S.map ? `<div class="mp"><canvas id="mc" role="img" aria-label="خريطة الشواخص"></canvas><button class="ly" data-a="sat" aria-pressed="${!!S.sat}">${S.sat ? 'إخفاء الصورة الجوية' : 'صورة جوية'}</button><span class="at">© Esri, Maxar</span><div class="zb"><button data-a="zin" aria-label="تكبير">+</button><button data-a="zout" aria-label="تصغير">−</button></div>${S.v === 'map' ? `<button class="loc" data-a="locate" aria-label="موقعي على الخريطة">${ic('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')}</button>` : ''}</div>` : `<div class="cd"><p>${S.mapErr || 'جارٍ تحميل الخريطة…'}</p>${S.mapErr ? '<button class="b o" data-a="remap" style="margin-top:10px">إعادة المحاولة</button>' : ''}</div>`;
+const mapBox = () => S.map ? `<div class="mp"><canvas id="mc" role="img" aria-label="خريطة الشواخص"></canvas><button class="ly" data-a="sat" aria-pressed="${satOn()}">${satOn() ? 'إخفاء الصورة الجوية' : 'صورة جوية'}</button>${satOn() ? '<span class="at">© Esri, Maxar</span>' : ''}${S.v === 'tn' ? '<span class="nh" id="nh" hidden>قرّب لتظهر أرقام الخيام</span>' : ''}<div class="zb"><button data-a="zin" aria-label="تكبير">+</button><button data-a="zout" aria-label="تصغير">−</button></div>${S.v === 'map' ? `<button class="loc" data-a="locate" aria-label="موقعي على الخريطة">${ic('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')}</button>` : ''}</div>` : `<div class="cd"><p>${S.mapErr || 'جارٍ تحميل الخريطة…'}</p>${S.mapErr ? '<button class="b o" data-a="remap" style="margin-top:10px">إعادة المحاولة</button>' : ''}</div>`;
 let mapping = null;
 /** تُحفظ الخريطة على الهاتف وتعمل دون اتصال، وتُحدّث مرة في اليوم */
 function loadMap(force) {
@@ -443,15 +453,16 @@ async function warmGps() { try { if ((await navigator.permissions.query({ name: 
 const PHONE = IOS || ANDROID, pick = document.createElement('input');
 let openAt = 0, asking = false;
 pick.type = 'file'; pick.id = 'pick'; pick.accept = 'image/*'; pick.setAttribute('capture', 'environment'); pick.hidden = true; document.body.appendChild(pick);
-function phoneCam() { stopCam(); if (!S.own) { S.own = true; R(); } startGps(); gpsText(); openAt = Date.now(); pick.value = ''; pick.click(); }
+function phoneCam() { stopCam(); if (!S.own) { S.own = true; R(); } startGps(); gpsText(); openAt = Date.now(); G.img.clear(); G.tents = null; // تُترك الذاكرة للكاميرا
+  kv.set('cam', { t: openAt, c: S.c, k: S.k, m: S.m, to: S.to, ns: [...S.ns] }).catch(() => {}); pick.value = ''; pick.click(); }
 pick.addEventListener('change', async () => {
-  const f = pick.files[0]; if (!f || !live()) return;
+  const f = pick.files[0]; if (!f || !live()) return; kv.del('cam').catch(() => {});
   const say = t => { const e = $('#mt'); if (e) e.textContent = t; };
   // صورة أقدم من فتح الكاميرا ليست صورة الآن
   if (f.lastModified < openAt - 6e4) return say('هذه صورة قديمة. التقط صورة جديدة من الكاميرا.');
   say('جارٍ تجهيز الصورة…');
   const im = new Image(), u = URL.createObjectURL(f);
-  try { im.src = u; await im.decode(); if (live()) take(im, im.naturalWidth, im.naturalHeight, new Date(Math.min(Date.now(), f.lastModified))); }
+  try { await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = u; }); if (live()) take(im, im.naturalWidth, im.naturalHeight, new Date(Math.min(Date.now(), f.lastModified))); }
   catch (e) { say('تعذّر فتح الصورة. صوّر مرة أخرى.'); }
   finally { URL.revokeObjectURL(u); }
 });
@@ -574,7 +585,7 @@ const A = {
     try { S.team = await call('assign', { email: S.who, ...diff() }); await refresh(); S.wait = false; history.back(); toast('حُفظ الإسناد'); }
     catch (e) { S.wait = false; if (e.message === 'AUTH') return relogin(); toast(e instanceof Srv ? e.message : 'تعذّر الاتصال. حاول مرة أخرى.'); }
   },
-  sat: () => { S.sat = !S.sat; kv.set('sat', S.sat); R(); }, remap: () => { loadMap(true); R(); },
+  sat: () => { if (S.v === 'tn') S.tsat = !S.tsat; else { S.sat = !S.sat; kv.set('sat', S.sat); } R(); }, remap: () => { loadMap(true); R(); },
   mine: () => { const l = (G.d || []).filter(r => S.me.camps[r.id]); if (l.length) { frame(l); S.hit = null; draw(); } }, allmap: () => { if (G.d) { S.hit = null; frame(G.d); draw(); } },
   locate: () => navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { S.pos = [p.coords.longitude, p.coords.latitude]; if (!G.v) return; const q = G.P(S.pos), x = Math.max(...G.d.map(r => r.x1)), n = Math.min(...G.d.map(r => r.x0)), y = Math.max(...G.d.map(r => r.y1)), m = Math.min(...G.d.map(r => r.y0)); if (q[0] < n - 500 || q[0] > x + 500 || q[1] < m - 500 || q[1] > y + 500) return toast('موقعك الحالي خارج منطقة منى'); G.v = { x: q[0], y: q[1], k: Math.max(G.v.k, 1.5) }; draw(); }, () => toast('اسمح باستخدام الموقع لعرض مكانك'), { enableHighAccuracy: true, timeout: 20000 }),
   clear: async () => {
@@ -622,6 +633,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sto
   try { let st; [S.token, S.me, S.q, S.map, S.tn, st] = await Promise.all([kv.get('token'), kv.get('me'), qAll(), kv.get('map'), kv.get('tents'), kv.get('sat')]); S.sat = st !== false; } catch (e) { S.msg = 'لا يسمح هذا المتصفح بالحفظ على الهاتف. افتح الصفحة من متصفح Chrome دون وضع التصفح الخفي.'; }
   if (!S.token || !S.me) { S.me = null; S.v = 'login'; return R(); }
   S.v = 'home'; history.replaceState({ v: 'home', d: 0 }, ''); R();
+  // أغلق الهاتف التطبيق والكاميرا مفتوحة: يعود إلى البند والخيام المختارة نفسها
+  const cm = await kv.get('cam').catch(() => null);
+  if (cm) { kv.del('cam'); if (Date.now() - cm.t < 9e5 && S.v === 'home') { Object.assign(S, { c: cm.c, m: cm.m, k: cm.k, ns: new Set(cm.ns) }); if (W(cm.k) && item(cm.m)) { go(isT(cm.k) ? 'tn' : 'obj', {}); S.own = true; go('cam', { to: cm.to }); startCam(); const e = $('#mt'); if (e) e.textContent = 'أغلق الهاتف التطبيق أثناء التصوير. اختيارك محفوظ، صوّر مرة أخرى.'; } } }
   if (!navigator.onLine) return;
   try { S.busy = true; R(); await refresh(); S.busy = false; R(); sync(true); loadMap(); } catch (e) { S.busy = false; if (e.message === 'AUTH') return relogin(); if (!(e instanceof Srv)) S.net = false; R(); }
 })();
