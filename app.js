@@ -372,7 +372,7 @@ V.obj = () => {
   const w = W(S.k);
   return head(`${esc(w.name)}`, `المخيم ${LE(w.camp)} · المربع ${LE(w.sq || '—')}`, 1) + `<div class="bd"><p class="sm">${esc(w.co || 'دون شركة')}</p>${S.me.items.map(([g, l]) => `<div class="gh">${esc(g)}</div><div class="cd li">${l.map(m => { const s = stat(w, m[0]), lt = isLate(w, m); return `<button data-a="item" data-v="${esc(m[0])}"><span class="f">${esc(m[1])}${m[3] ? `<small ${lt ? 'style="color:#9E2A2B;font-weight:700"' : ''}>${lt ? 'متأخر، كان موعده' : 'الموعد النهائي'} ${hd(m[3])}</small>` : ''}</span>${pill(s)}</button>`; }).join('')}</div>`).join('')}</div>` + nav();
 };
-V.cam = () => { const w = W(S.k), m = item(S.m); return `<div class="cm"><div class="vf"><video id="vd" autoplay playsinline muted></video><div class="ms" id="ms">جارٍ تشغيل الكاميرا…</div><div class="tp"><div class="tg">${w.tent ? '' : esc(w.name) + ' · '}الشاخص ${LE(w.camp)}${w.tent ? `<br>${nsTxt([...S.ns].sort((a, b) => a - b), w.camp)}` : ''}<br>${esc(m[1])} · ${SN[S.to]}</div><button class="ic" data-a="back" aria-label="إلغاء" style="font-size:24px">×</button></div></div><div class="ct"><div class="gp bad" id="gp">جارٍ تحديد الموقع…</div><button class="sh1" id="sh" data-a="shot" aria-label="التقاط الصورة" disabled></button></div></div>`; };
+V.cam = () => { const w = W(S.k), m = item(S.m); return `<div class="cm"><div class="vf">${S.own ? '<div class="ms ow" id="ms"><p id="mt">صوّر بكاميرا الهاتف، ثم اضغط «موافق» لاعتماد الصورة</p><button class="b k" data-a="phone">فتح الكاميرا</button><button class="b o" data-a="inapp">التصوير من داخل التطبيق</button></div>' : '<video id="vd" autoplay playsinline muted></video><div class="ms ow" id="ms"><p id="mt">جارٍ تشغيل الكاميرا…</p>' + (PHONE ? '<button class="b k" data-a="phone">التصوير بكاميرا الهاتف</button>' : '') + '</div>'}<div class="tp"><div class="tg">${w.tent ? '' : esc(w.name) + ' · '}الشاخص ${LE(w.camp)}${w.tent ? `<br>${nsTxt([...S.ns].sort((a, b) => a - b), w.camp)}` : ''}<br>${esc(m[1])} · ${SN[S.to]}</div><button class="ic" data-a="back" aria-label="إلغاء" style="font-size:24px">×</button></div></div><div class="ct"><div class="gp bad" id="gp">جارٍ تحديد الموقع…</div>${S.own ? '' : '<button class="sh1" id="sh" data-a="shot" aria-label="التقاط الصورة" disabled></button>'}</div></div>`; };
 V.shot = () => !S.shot ? head('مراجعة الصورة', 'التُقطت الصورة، وجارٍ تحديد الموقع', 1) + `<div class="bd"><div class="gp al y" id="gp" role="status">جارٍ تحديد الموقع…</div><p class="sm">تُكتب بيانات الموقع على الصورة تلقائيًا عند تحديده، ثم تظهر هنا للحفظ.</p></div><div class="ft"><button class="b o" data-a="retake">إعادة التصوير</button></div>` : head('مراجعة الصورة', 'تأكد من وضوحها قبل الحفظ', 1) + `<div class="bd">${S.shot.dist > FAR ? `<div class="al">موقعك يبعد ${S.shot.dist} مترًا عن ${isT(S.k) ? 'الشاخص' : 'الدورة'}. تأكد أنك في المكان الصحيح، وستظهر المسافة عند الاعتماد.</div>` : ''}<img class="ph" src="${S.shot.url}" alt="الصورة وعليها بيانات الموقع والشعار"></div><div class="b2 ft"><button class="b o" data-a="retake">إعادة التصوير</button><button class="b k" data-a="keep" ${S.wait ? 'disabled' : ''}>حفظ الصورة</button></div>`;
 V.out = () => {
   const row = (r, x) => { if (r.fn === 'attend') return `<div class="cd"><h3>${r.type === 'in' ? 'تسجيل حضور' : 'تسجيل انصراف'}</h3><p class="sm">${greg(new Date(r.at))} · ${L(hm(new Date(r.at)))}</p>${x}</div>`; const w = W(r.k), m = item(r.item); return `<div class="cd rw">${r.th ? `<img class="th" src="${r.th}" alt="">` : ''}<div class="f"><h3>${esc(m ? m[1] : r.item)}</h3><p class="sm">${r.ns ? nsTxt(r.ns, r.camp) : esc(w ? w.name : 'دورة المياه')} · المخيم ${LE(r.camp)}<br>${greg(new Date(r.at))} · ${L(hm(new Date(r.at)))}</p>${x}</div></div>`; };
@@ -398,7 +398,7 @@ const SH = {
 let last = '';
 function R() {
   const key = S.v + (S.k || '') + (S.c || ''), a = $('.bd') && $('.bd').scrollTop;
-  if (S.v === 'cam' && last === key && $('#vd')) return; // لا يُعاد رسم الكاميرا وهي تعمل
+  if (S.v === 'cam' && last === key && $('#ms, #vd') && !!$('#vd') === !S.own) return; // لا يُعاد رسم الكاميرا وهي تعمل
   const f = document.activeElement && document.activeElement.id, keep = S.v === 'login' && last === key && $('#pw') ? [$('#em').value, $('#pw').value] : null;
   $('#app').innerHTML = V[S.v]() + (S.sh ? `<div class="ov" data-a="close0"><div class="sh" role="dialog" aria-modal="true">${SH[S.sh]()}</div></div>` : '') + (S.t ? `<div class="ts" role="status">${esc(S.t)}</div>` : '');
   if (keep) { $('#em').value = keep[0]; $('#pw').value = keep[1]; }
@@ -439,15 +439,33 @@ function startGps() {
 }
 /** يبدأ تحديد الموقع عند فتح الدورة إن كان الإذن ممنوحًا، فيكون جاهزًا قبل الكاميرا */
 async function warmGps() { try { if ((await navigator.permissions.query({ name: 'geolocation' })).state === 'granted') startGps(); } catch (e) {} }
+/* الأصل على الهاتف كاميرا الهاتف نفسها: تفتح فورًا، أما البث داخل الصفحة فقد لا يصل من بعض الهواتف */
+const PHONE = IOS || ANDROID, pick = document.createElement('input');
+let openAt = 0, asking = false;
+pick.type = 'file'; pick.id = 'pick'; pick.accept = 'image/*'; pick.setAttribute('capture', 'environment'); pick.hidden = true; document.body.appendChild(pick);
+function phoneCam() { stopCam(); if (!S.own) { S.own = true; R(); } startGps(); gpsText(); openAt = Date.now(); pick.value = ''; pick.click(); }
+pick.addEventListener('change', async () => {
+  const f = pick.files[0]; if (!f || !live()) return;
+  const say = t => { const e = $('#mt'); if (e) e.textContent = t; };
+  // صورة أقدم من فتح الكاميرا ليست صورة الآن
+  if (f.lastModified < openAt - 6e4) return say('هذه صورة قديمة. التقط صورة جديدة من الكاميرا.');
+  say('جارٍ تجهيز الصورة…');
+  const im = new Image(), u = URL.createObjectURL(f);
+  try { im.src = u; await im.decode(); if (live()) take(im, im.naturalWidth, im.naturalHeight, new Date(Math.min(Date.now(), f.lastModified))); }
+  catch (e) { say('تعذّر فتح الصورة. صوّر مرة أخرى.'); }
+  finally { URL.revokeObjectURL(u); }
+});
 async function startCam() {
-  clearTimeout(idle); startGps(); gpsText();
+  clearTimeout(idle); startGps(); gpsText(); if (S.own) return;
   const show = () => { const v = $('#vd'); if (!v || !stream) return; v.onloadeddata = () => { const m = $('#ms'); if (m) m.remove(); ready(); }; v.srcObject = stream; v.play().catch(() => {}); };
   if (stream && stream.getVideoTracks()[0].readyState === 'live') return show();
+  if (asking) return; asking = true; // طلب واحد في كل مرة
   try {
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
-    if (!live()) return s.getTracks().forEach(t => t.stop());
+    if (!live() || S.own) return s.getTracks().forEach(t => t.stop());
     stream = s; show();
-  } catch (e) { const m = $('#ms'); if (m) m.textContent = e.name === 'NotAllowedError' ? 'اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، ثم افتحها من جديد.' : 'تعذّر تشغيل الكاميرا. أغلق أي تطبيق آخر يستخدمها ثم حاول من جديد.'; }
+  } catch (e) { const m = $('#mt'); if (m && !S.own) m.textContent = e.name === 'NotAllowedError' ? 'اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، ثم افتحها من جديد.' : 'تعذّر تشغيل الكاميرا. أغلق أي تطبيق آخر يستخدمها ثم حاول من جديد.'; }
+  finally { asking = false; }
 }
 function polyDist(poly, p) { // صفر داخل الحدود
   if (!poly || poly.length < 3) return 0;
@@ -458,9 +476,9 @@ function polyDist(poly, p) { // صفر داخل الحدود
 function dist(w, p) { if (w && w.tent) return polyDist(w.p, p); if (!w || !w.ll) return 0; const r = Math.PI / 180, x = (p.lon - w.ll[0]) * r * Math.cos(p.lat * r), y = (p.lat - w.ll[1]) * r; return Math.round(Math.hypot(x, y) * 6371000); }
 const logo = new Image(); logo.src = 'logo.png';
 function fit(g, t, max, sz, w = 800) { do g.font = `${w} ${sz}px Almarai, Tahoma, sans-serif`; while (g.measureText(t).width > max && --sz > 12); }
-async function shoot() {
-  const v = $('#vd'), at = new Date(), k0 = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
-  const c = document.createElement('canvas'), cw = c.width = Math.round(v.videoWidth * k0), ch = c.height = Math.round(v.videoHeight * k0), g = c.getContext('2d');
+const shoot = () => { const v = $('#vd'); return take(v, v.videoWidth, v.videoHeight, new Date()); };
+async function take(v, vw, vh, at) {
+  const k0 = Math.min(1, 1600 / Math.max(vw, vh)), c = document.createElement('canvas'), cw = c.width = Math.round(vw * k0), ch = c.height = Math.round(vh * k0), g = c.getContext('2d');
   g.drawImage(v, 0, 0, cw, ch); restCam();
   S.raw = { c, at }; S.shot = null;
   if (near()) return stamp();
@@ -536,9 +554,9 @@ const A = {
   },
   item: d => { S.m = d.v; S.sh = 'item'; R(); }, close: () => { S.sh = null; R(); }, close0: (d, e) => { if (e.target.classList.contains('ov')) A.close(); },
   acc: () => { S.sh = 'acc'; R(); }, askclear: () => { S.sh = 'clear'; R(); }, sync: () => { again = 0; sync(); },
-  cam: d => { go('cam', { to: +d.v }); startCam(); }, shot: () => { $('#sh').disabled = true; shoot().catch(e => { S.v = isT(S.k) ? 'tn' : 'obj'; toast('تعذّر حفظ الصورة: ' + e.message); }); },
+  cam: d => { S.own = PHONE; go('cam', { to: +d.v }); PHONE ? phoneCam() : startCam(); }, phone: phoneCam, inapp: () => { S.own = false; R(); startCam(); }, shot: () => { $('#sh').disabled = true; shoot().catch(e => { S.v = isT(S.k) ? 'tn' : 'obj'; toast('تعذّر حفظ الصورة: ' + e.message); }); },
   install: async () => { if (!ask) { S.sh = 'inst'; return R(); } const p = ask; ask = null; p.prompt(); const c = await p.userChoice.catch(() => null); if (!c || c.outcome !== 'accepted') ask = null; R(); },
-  retake: () => { S.shot = S.raw = null; S.v = 'cam'; R(); startCam(); },
+  retake: () => { S.shot = S.raw = null; S.v = 'cam'; R(); S.own ? phoneCam() : startCam(); },
   keep: async () => {
     if (S.wait) return; S.wait = true; const s = S.shot;
     try { await add({ to: S.to, at: s.at, lat: s.lat, lon: s.lon, acc: s.acc, img: s.url.split(',')[1], th: s.th }); }
