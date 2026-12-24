@@ -45,8 +45,40 @@ async function call(fn, d = {}, ms = 90000) {
 }
 
 /* ---------- الحالة ---------- */
-const S = { v: 'load', sat: true, am: 'map', fc: '', fs: '', fo: false, ps: new Set(), token: null, me: null, q: [], net: navigator.onLine, busy: false, ft: 'all' };
-const W = k => S.me.wc.find(w => w.k === k), items = () => S.me.items.flatMap(g => g[1]), item = id => items().find(i => i[0] === id);
+const G = { d: null, v: null, w: 0, h: 0, img: new Map(), tents: null }; // الخريطة
+const S = { v: 'load', sat: true, am: 'map', fc: '', fs: '', fo: false, ps: new Set(), ns: new Set(), sm: 'w', paint: false, token: null, me: null, q: [], net: navigator.onLine, busy: false, ft: 'all' };
+const items = () => S.me.items.flatMap(g => g[1]), titems = () => (S.me.titems || []).flatMap(g => g[1]), item = id => items().concat(titems()).find(i => i[0] === id);
+const isT = k => !!k && k.slice(0, 2) === 't:';
+/** الدورة، أو أعمال الشاخص نفسه إن بدأ المعرّف بـ t: */
+function W(k) {
+  if (!isT(k)) return S.me.wc.find(w => w.k === k);
+  const camp = k.slice(2), c = S.me.camps[camp]; if (!c || !(S.me.tents || {})[camp]) return undefined;
+  return { k, camp, name: 'أعمال الشاخص', co: c.co, sq: c.sq, p: c.p, tent: true, get st() { return S.me.tents[camp]; }, set st(v) { S.me.tents[camp] = v; } };
+}
+/* الخيام: القيمة رقم واحد لكل الخيام، أو نص أول خانة فيه هي العامة ثم خانة لكل خيمة («.» = العامة)، كما في الداش بورد */
+const tv = (x, n) => { if (!x) return 0; if (typeof x === 'number') return x; const c = x[n]; return +(c && c !== '.' ? c : x[0]); };
+function campIdx() { // ترتيب الخيمة داخل شاخصها هو رقمها
+  if (!S.tn || G.ix && G.ixs === S.tn) return G.ix || {};
+  const T = S.tn, a = G.a = new Uint16Array(Uint8Array.from(atob(T.b), c => c.charCodeAt(0)).buffer), o = {};
+  for (let i = 0; i < T.n; i++) { const c = T.c[a[i]]; (o[c] = o[c] || []).push(i); }
+  G.ixs = S.tn; return G.ix = o;
+}
+const nTent = c => S.map && S.map.c[c] && S.map.c[c][6] || (campIdx()[c] || []).length;
+const tMemo = new Map();
+/** حالة كل خيمة في بند: مصفوفة تبدأ من 1 */
+function tStat(camp, id) {
+  const st = (S.me.tents || {})[camp] || {}, n = nTent(camp), q = waiting().filter(r => r.k === 't:' + camp && r.item === id), key = camp + '|' + id, m = tMemo.get(key);
+  if (m && m.st === st && m.q === q.length && m.n === n) return m.a;
+  const p = st._p && st._p[id], a = new Uint8Array(n + 1);
+  for (let i = 1; i <= n; i++) a[i] = tv(p, i) ? 3 : tv(st[id], i);
+  q.forEach(r => r.ns.forEach(i => { a[i] = 4; }));
+  tMemo.set(key, { st, q: q.length, n, a }); return a;
+}
+const tCnt = (camp, id) => { const c = [0, 0, 0, 0, 0], a = tStat(camp, id); for (let i = 1; i < a.length; i++) c[a[i]]++; return c; };
+const tLate = (camp, m) => { if (!m[3] || m[3] >= today()) return false; const c = tCnt(camp, m[0]); return c[0] + c[1] > 0; };
+/** ملخص أعمال الشاخص: مجموع حالات الخيام في كل البنود، وعدد البنود المتأخرة */
+const tSum = camp => { const c = [0, 0, 0, 0, 0]; let late = 0; titems().forEach(m => { tCnt(camp, m[0]).forEach((x, i) => { c[i] += x; }); if (tLate(camp, m)) late++; }); return { c, late, n: c.reduce((a, b) => a + b, 0) }; };
+const nsTxt = (ns, camp) => { if (ns.length === nTent(camp)) return 'كل الخيام'; const o = []; ns.forEach(n => { const l = o[o.length - 1]; if (l && l[1] === n - 1) l[1] = n; else o.push([n, n]); }); if (o.length > 6) return ns.length + ' خيمة'; return (ns.length > 1 ? 'الخيام ' : 'الخيمة ') + L(o.map(x => x[0] === x[1] ? x[0] : x[0] + '-' + x[1]).join(', ')); };
 const mine = () => S.q.filter(r => r.email === S.me.email);
 const waiting = () => mine().filter(r => r.s === 'wait'), bad = () => mine().filter(r => r.s === 'bad');
 /** حالة البند كما يراها المراقب: المحفوظ على الهاتف أولًا، ثم ما وصل إلى السيرفر */
@@ -62,7 +94,7 @@ const whole = c => c[2] === items().length ? 2 : c[0] === items().length ? 0 : 1
 
 /* ---------- أجزاء الواجهة ---------- */
 const pill = i => `<span class="pl s${i === 4 ? 3 : i}">${SN[i]}</span>`;
-const bar = c => `<div class="br">${[2, 3, 4, 1, 0].map(i => `<u style="width:${c[i] / items().length * 100}%;background:${SC[i]}"></u>`).join('')}</div>`;
+const bar = c => `<div class="br">${[2, 3, 4, 1, 0].map(i => `<u style="width:${c[i] / (c.reduce((a, b) => a + b, 0) || 1) * 100}%;background:${SC[i]}"></u>`).join('')}</div>`;
 const netBtn = () => `<button class="net ${S.busy ? 'bz' : S.net ? '' : 'off'}" data-a="sync"><i></i>${S.busy ? 'جارٍ الإرسال' : S.net ? 'متصل' : 'دون اتصال'}</button>`;
 const head = (t, p, back) => `<div class="hd">${back ? `<button class="ic" data-a="back" aria-label="رجوع">${ic(I.back)}</button>` : '<span class="em"></span>'}<div><h2>${t}</h2><p>${p}</p></div>${netBtn()}${back ? '' : `<button class="ic" data-a="acc" aria-label="الحساب">${ic(I.user)}</button>`}</div>`;
 const nav = () => `<nav class="nv">${[['home', 'مهامي'], ['map', 'الخريطة'], ...(S.me.admin ? [['team', 'الإسناد']] : []), ['out', 'الإرسال']].map(([v, t]) => { const n = v === 'out' ? waiting().length + bad().length : 0; return `<button data-a="tab" data-v="${v}" class="${S.v === v ? 'on' : ''}">${ic(I[v])}${t}${n ? `<b>${n}</b>` : ''}</button>`; }).join('')}</nav>`;
@@ -80,15 +112,14 @@ addEventListener('appinstalled', () => { ask = null; S.sh = null; toast('ثُب�
 const V = {};
 /* ---------- الخريطة ---------- */
 // رسم واحد لشاشتي «الخريطة» و«الإسناد»: تحريك بإصبع، وتكبير بإصبعين، وضغطة للاختيار
-const G = { d: null, v: null, w: 0, h: 0, img: new Map(), tents: null };
-const PX = 8;
+const PX = 8, ZMAX = 14;
 function geo() {
   if (!S.map || G.src === S.map) return G.d;
   G.src = S.map; G.v = null; G.tents = null;
   const c = Object.entries(S.map.c), p0 = c.find(([, o]) => o[1].length)[1][1][0], kx = 111320 * Math.cos(p0[1] * Math.PI / 180), P = q => [(q[0] - p0[0]) * kx, (p0[1] - q[1]) * 110700];
   G.P = P; G.L = q => [q[0] / kx + p0[0], p0[1] - q[1] / 110700];
   G.d = c.map(([id, o]) => {
-    const r = { id, sq: o[0], co: o[2], n: o[3], p: o[1].map(P) };
+    const r = { id, sq: o[0], co: o[2], n: o[3], ap: o[5], p: o[1].map(P) };
     if (!r.p.length) { if (!o[4]) return null; [r.x, r.y] = P(o[4]); r.x0 = r.x1 = r.x; r.y0 = r.y1 = r.y; r.lw = 0; return r; }
     const X = r.p.map(q => q[0]), Y = r.p.map(q => q[1]); r.x0 = Math.min(...X); r.x1 = Math.max(...X); r.y0 = Math.min(...Y); r.y1 = Math.max(...Y);
     r.path = new Path2D(); r.p.forEach((q, i) => i ? r.path.lineTo(q[0], q[1]) : r.path.moveTo(q[0], q[1])); r.path.closePath();
@@ -104,10 +135,10 @@ function geo() {
   }).filter(Boolean);
   return G.d;
 }
-function frame(l) {
+function frame(l, pad = 60, top = 2.2) {
   if (!l.length) l = G.d;
   const x0 = Math.min(...l.map(r => r.x0)), x1 = Math.max(...l.map(r => r.x1)), y0 = Math.min(...l.map(r => r.y0)), y1 = Math.max(...l.map(r => r.y1));
-  const k = Math.min(G.w / (x1 - x0 + 60), G.h / (y1 - y0 + 60), 2.2);
+  const k = Math.min(G.w / (x1 - x0 + pad), G.h / (y1 - y0 + pad), top);
   G.v = { k, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
 /* الصورة الجوية: بلاطات الخريطة نفسها المستخدمة في الداش بورد */
@@ -130,22 +161,30 @@ function sat(g, X, Y, dp) {
   }
   while (G.img.size > 260) G.img.delete(G.img.keys().next().value);
 }
+const poly6 = (k, x, y) => k[0] + k[1] * x + k[2] * y + k[3] * x * y + k[4] * x * x + k[5] * y * y;
+function tentQuad(i) {
+  const T = S.tn, a = G.a, n = T.n, x = a[n + i] / 10, y = a[2 * n + i] / 10, t = a[3 * n + i], d = T.d[t >> 10], r = ((t & 1023) + .5) / 1024 * Math.PI, c = Math.cos(r), s = Math.sin(r), h = d[1] / 2 - .2, w = d[0] / 2 - .2;
+  return [[h, w], [-h, w], [-h, -w], [h, -w]].map(([u, v]) => { const X = (x + u * c - v * s) / 1e3, Y = (y + u * s + v * c) / 1e3; return G.P([poly6(T.x, X, Y), poly6(T.y, X, Y)]); });
+}
 /** الخيام مجمّعة في مربعات 150 مترًا، فلا يُرسم إلا ما يظهر على الشاشة */
 function tents() {
   if (G.tents || !S.tn || !G.P) return G.tents;
-  const T = S.tn, a = new Uint16Array(Uint8Array.from(atob(T.b), c => c.charCodeAt(0)).buffer), n = T.n, m = new Map();
-  const f = (k, x, y) => k[0] + k[1] * x + k[2] * y + k[3] * x * y + k[4] * x * x + k[5] * y * y, ll = (x, y) => G.P([f(T.x, x / 1e3, y / 1e3), f(T.y, x / 1e3, y / 1e3)]);
-  for (let i = 0; i < n; i++) {
-    const x = a[n + i] / 10, y = a[2 * n + i] / 10, t = a[3 * n + i], d = T.d[t >> 10], r = ((t & 1023) + .5) / 1024 * Math.PI, c = Math.cos(r), s = Math.sin(r), h = d[1] / 2 - .2, w = d[0] / 2 - .2;
-    const q = [[h, w], [-h, w], [-h, -w], [h, -w]].map(([u, v]) => ll(x + u * c - v * s, y + u * s + v * c)), k = Math.floor(q[0][0] / 150) + ',' + Math.floor(q[0][1] / 150);
+  campIdx(); const m = new Map();
+  for (let i = 0; i < S.tn.n; i++) {
+    const q = tentQuad(i), k = Math.floor(q[0][0] / 150) + ',' + Math.floor(q[0][1] / 150);
     let o = m.get(k); if (!o) m.set(k, o = { p: new Path2D(), x: Math.floor(q[0][0] / 150) * 150, y: Math.floor(q[0][1] / 150) * 150 });
     q.forEach((e, j) => j ? o.p.lineTo(e[0], e[1]) : o.p.moveTo(e[0], e[1])); o.p.closePath();
   }
   return G.tents = [...m.values()];
 }
+/** خيام شاخص واحد بأركانها، ورقم كل خيمة هو رقمها في الداش بورد */
+function campTents(c) {
+  G.ct = G.ct && G.ct.src === S.tn && G.ct.P === G.P ? G.ct : { src: S.tn, P: G.P, m: {} };
+  return G.ct.m[c] || (G.ct.m[c] = (campIdx()[c] || []).map((i, j) => { const q = tentQuad(i); return { n: j + 1, q, x: (q[0][0] + q[2][0]) / 2, y: (q[0][1] + q[2][1]) / 2, w: Math.min(Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]), Math.hypot(q[1][0] - q[2][0], q[1][1] - q[2][1])) }; }));
+}
 const kMin = () => Math.min(G.w, G.h) / 9000;
 function scale(f, px, py) { // يبقى ما تحت الإصبع في مكانه
-  const v = G.v, k = Math.max(kMin(), Math.min(PX, v.k * f)), ax = px - G.w / 2, ay = py - G.h / 2;
+  const v = G.v, k = Math.max(kMin(), Math.min(ZMAX, v.k * f)), ax = px - G.w / 2, ay = py - G.h / 2;
   v.x += ax / v.k - ax / k; v.y += ay / v.k - ay / k; v.k = k;
 }
 const owner = id => S.team && S.team.find(p => p.camps.includes(id));
@@ -158,16 +197,17 @@ function look(r) {
     if (!shown(r)) return ['#101e34', S.sat ? .45 : .12, 'rgba(255,255,255,.25)', -1];
     return o && o.email !== S.who ? ['#8f6fd0', .6, '#fff', 0] : base;
   }
-  if (!S.me.camps[r.id]) return base;
-  const ws = S.me.wc.filter(w => w.camp === r.id), c = ws.map(w => whole(sum(w)));
-  if (ws.some(lateN)) return ['#9E2A2B', .62, '#fff', 1];
-  return [SC[!ws.length || c.every(x => x === 0) ? 0 : c.every(x => x === 2) ? 2 : 1], .66, '#fff', 1];
+  if (!S.me.camps[r.id]) return S.v === 'tn' ? ['#fff', 0, 'rgba(255,255,255,.4)', -1] : base;
+  if (S.v === 'tn') return ['#fff', r.id === S.c ? .12 : 0, r.id === S.c ? '#FFC83D' : 'rgba(255,255,255,.4)', r.id === S.c ? 1 : -1];
+  const x = S.lk[r.id] || (S.lk[r.id] = site(r.id));
+  return [x.late ? '#9E2A2B' : SC[x.st], .62, '#fff', 1];
 }
 let raf = 0; const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
 function draw() {
   const cv = $('#mc'); if (!cv || !G.v) return;
   const dp = Math.min(3, devicePixelRatio || 1), g = cv.getContext('2d'), v = G.v, X = x => (x - v.x) * v.k + G.w / 2, Y = y => (y - v.y) * v.k + G.h / 2;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+  S.lk = {}; // يُحسب مرة لكل رسم
   const l = G.d.filter(r => X(r.x1) > -20 && X(r.x0) < G.w + 20 && Y(r.y1) > -20 && Y(r.y0) < G.h + 20).map(r => [r, look(r)]).sort((a, b) => a[1][3] - b[1][3]);
   const world = () => g.setTransform(dp * v.k, 0, 0, dp * v.k, dp * (G.w / 2 - v.x * v.k), dp * (G.h / 2 - v.y * v.k));
   g.lineJoin = 'round';
@@ -187,6 +227,14 @@ function draw() {
     if (used.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 && Math.abs(b[1] - y) < (b[3] + z) / 2 * 1.15)) return;
     used.push([x, y, w, z]); g.font = `800 ${z}px Almarai, Tahoma, sans-serif`; g.lineWidth = 3.5; g.strokeStyle = own ? '#fff' : 'rgba(255,255,255,.88)'; g.strokeText(t, x, y); g.fillStyle = own ? '#9a1d1d' : '#14294a'; g.fillText(t, x, y);
   };
+  if (S.v === 'tn') { // خيام الشاخص وحالة كل خيمة في البند
+    const a = tStat(S.c, S.m);
+    for (const t of campTents(S.c)) {
+      const on = S.ns.has(t.n); g.beginPath(); t.q.forEach((q, i) => i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.closePath();
+      g.fillStyle = on ? '#1E5FBF' : SC[a[t.n]]; g.globalAlpha = on ? .95 : .8; g.fill(); g.globalAlpha = 1; g.lineWidth = on ? 2.5 : 1; g.strokeStyle = '#fff'; g.stroke();
+      const z = Math.min(14, t.w * v.k * .42); if (z >= 7.5) { g.font = `800 ${z}px Almarai, Tahoma, sans-serif`; g.fillStyle = '#fff'; g.fillText(t.n, X(t.x), Y(t.y) + 1); }
+    }
+  }
   // دورات شواخصك وأرقامها
   if (S.v === 'map' && v.k > .6) S.me.wc.forEach(w => {
     if (!w.ll) return; const q = G.P(w.ll), x = X(q[0]), y = Y(q[1]), no = w.name.match(/\d+$/);
@@ -196,7 +244,7 @@ function draw() {
   // الأرقام: يظهر الرقم عندما يتسع له الشاخص، ورقم شواخصك والمحدد يظهر دائمًا ما لم يتداخل
   for (const [r, [, , , own]] of l.slice().reverse().sort((a, b) => (b[0].id === S.hit) - (a[0].id === S.hit))) {
     const top = own > 0 || r.id === S.hit, fit = r.path ? Math.min(r.lw * v.k * .95 / (r.id.length * .58), (r.y1 - r.y0) * v.k * .6) : v.k > .5 ? 11 : 0;
-    if (own < 0 || fit < 8 && !top) continue;
+    if (own < 0 || S.v === 'tn' || fit < 8 && !top) continue;
     label(r.id, X(r.x), Y(r.y) - (r.path ? 0 : 17), Math.min(17, Math.max(fit, top ? 11.5 : 0)), top);
   }
   if (S.pos) { const q = G.P(S.pos); g.beginPath(); g.arc(X(q[0]), Y(q[1]), 8, 0, 7); g.fillStyle = '#1a73e8'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
@@ -205,6 +253,7 @@ function mount() { // يُستدعى بعد كل رسم للشاشة
   const cv = $('#mc'); if (!cv || !geo()) return;
   const b = cv.parentNode.getBoundingClientRect(), dp = Math.min(3, devicePixelRatio || 1);
   G.w = b.width; G.h = b.height; cv.width = Math.round(b.width * dp); cv.height = Math.round(b.height * dp);
+  if (!G.v && S.v === 'tn') { const l = campTents(S.c); frame(l.length ? [{ x0: Math.min(...l.map(t => t.x)) - 8, x1: Math.max(...l.map(t => t.x)) + 8, y0: Math.min(...l.map(t => t.y)) - 8, y1: Math.max(...l.map(t => t.y)) + 8 }] : G.d.filter(r => r.id === S.c), 12, 6); }
   if (!G.v) frame(S.v === 'asg' && S.ps.size ? G.d.filter(r => S.ps.has(r.id)) : G.d);
   if (!cv.on) { cv.on = 1; touch(cv); }
   draw();
@@ -217,7 +266,7 @@ function touch(cv) {
   cv.addEventListener('pointermove', e => {
     if (!pt.has(e.pointerId)) return;
     const a = pt.get(e.pointerId), b = at(e);
-    if (pt.size === 1) { mv += Math.hypot(b[0] - a[0], b[1] - a[1]); if (mv > PX || many) { G.v.x -= (b[0] - a[0]) / G.v.k; G.v.y -= (b[1] - a[1]) / G.v.k; } }
+    if (pt.size === 1) { mv += Math.hypot(b[0] - a[0], b[1] - a[1]); if (S.v === 'tn' && S.paint && !many) { if (mv > PX) { const t = tentAt(...b); if (t && tStat(S.c, S.m)[t.n] !== 2 && !S.ns.has(t.n)) { S.ns.add(t.n); tcount(); paint(); } } pt.set(e.pointerId, b); return; } if (mv > PX || many) { G.v.x -= (b[0] - a[0]) / G.v.k; G.v.y -= (b[1] - a[1]) / G.v.k; } }
     else {
       const o = [...pt].find(([i]) => i !== e.pointerId)[1], m0 = [(a[0] + o[0]) / 2, (a[1] + o[1]) / 2], m1 = [(b[0] + o[0]) / 2, (b[1] + o[1]) / 2];
       G.v.x -= (m1[0] - m0[0]) / G.v.k; G.v.y -= (m1[1] - m0[1]) / G.v.k;
@@ -229,7 +278,12 @@ function touch(cv) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); scale(Math.exp(-e.deltaY * .0015), ...at(e)); paint(); }, { passive: false });
 }
+function tentAt(px, py) {
+  const v = G.v, x = (px - G.w / 2) / v.k + v.x, y = (py - G.h / 2) / v.k + v.y;
+  return campTents(S.c).find(t => { let s = 0; for (let i = 0; i < 4; i++) { const a = t.q[i], b = t.q[(i + 1) % 4]; s += Math.sign((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])); } return Math.abs(s) === 4; });
+}
 function tap(px, py) {
+  if (S.v === 'tn') { const t = tentAt(px, py); if (!t) return; if (tStat(S.c, S.m)[t.n] === 2) return toast('هذه الخيمة معتمدة «تم التنفيذ»'); S.ns.has(t.n) ? S.ns.delete(t.n) : S.ns.add(t.n); tcount(); return draw(); }
   const v = G.v, x = (px - G.w / 2) / v.k + v.x, y = (py - G.h / 2) / v.k + v.y, g = document.createElement('canvas').getContext('2d');
   const r = G.d.find(r => r.path && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 && g.isPointInPath(r.path, x, y)) || G.d.find(r => !r.path && Math.hypot(r.x - x, r.y - y) * v.k < 18);
   if (!r) { if (S.hit) { S.hit = null; draw(); } return; }
@@ -249,7 +303,7 @@ let mapping = null;
 function loadMap(force) {
   if (mapping || !S.token || !force && S.map && Date.now() - new Date(S.map.t) < 864e5) return mapping;
   S.mapErr = '';
-  mapping = call('map').then(async m => { S.map = m; await kv.set('map', m); if (!S.tn || S.tn.v !== m.tv) { call('tents').then(async t => { S.tn = t; G.tents = null; paint(); await kv.set('tents', t); }).catch(() => {}); } }, e => { if (e.message === 'AUTH') return relogin(); if (!S.map) S.mapErr = 'تعذّر تحميل الخريطة. تأكد من الشبكة.'; }).then(() => { mapping = null; if ((S.v === 'map' || S.v === 'asg') && !S.sh) R(); });
+  mapping = call('map').then(async m => { S.map = m; await kv.set('map', m); if (!S.tn || S.tn.v !== m.tv) { call('tents').then(async t => { S.tn = t; G.tents = null; if (S.v === 'tn' || S.v === 'site') R(); else paint(); await kv.set('tents', t); }).catch(() => {}); } }, e => { if (e.message === 'AUTH') return relogin(); if (!S.map) S.mapErr = 'تعذّر تحميل الخريطة. تأكد من الشبكة.'; }).then(() => { mapping = null; if (['map', 'asg', 'tn', 'home', 'site'].includes(S.v) && !S.sh) R(); });
   return mapping;
 }
 
@@ -260,7 +314,7 @@ const nCamp = n => cnt(n, 'شاخص واحد', 'شاخصان', n > 10 ? 'شاخ�
 function count() { const p = $('.hd p'), d = diff(), b = $('[data-a=saveasg]'); if (p) p.textContent = `المحدد ${S.ps.size}`; if (b) { b.disabled = !(d.add.length + d.del.length) || !!S.wait; b.textContent = S.wait ? 'جارٍ الحفظ…' : 'حفظ الإسناد' + (d.add.length || d.del.length ? ` (${[d.add.length && 'إضافة ' + d.add.length, d.del.length && 'إلغاء ' + d.del.length].filter(Boolean).join('، ')})` : ''); } }
 V.team = () => {
   const t = S.team, tot = S.map ? Object.keys(S.map.c).length : 0, n = t ? t.reduce((a, p) => a + p.camps.length, 0) : 0, o = t ? t.slice().sort((a, b) => a.me - b.me || a.name.localeCompare(b.name, 'ar')) : [];
-  return head('إسناد الشواخص', t && tot ? `المسند ${n} من ${tot} شاخصًا` : 'المراقبون وشواخصهم') + `<div class="bd">${!t ? `<p class="sm">${S.teamErr || 'جارٍ التحميل…'}</p>` : o.map(p => `<button class="ac" data-a="who" data-v="${esc(p.email)}"><span style="flex:1">${esc(p.name)}${p.me ? ' (أنت، للتجربة)' : ''}<small>${p.active ? '' : 'الحساب موقوف · '}${p.camps.length ? p.camps.slice(0, 5).map(LE).join('، ') + (p.camps.length > 5 ? '…' : '') : 'لم يُسند إليه أي شاخص'}</small></span><span class="pl ${p.camps.length ? 's3' : 's0'}">${p.camps.length}</span></button>`).join('')}${t && !t.some(p => p.obs) ? '<div class="al y">لا يوجد مراقبون بعد.</div>' : ''}<p class="sm">لإضافة مراقب: افتح داش بورد متابعة التنفيذ، ثم تبويب «المستخدمون»، واختر الصلاحية «مراقب ميداني».</p></div>` + nav();
+  return head('إسناد الشواخص', t && tot ? `المسند ${n} من ${tot} شاخصًا` : 'المراقبون وشواخصهم') + `<div class="bd">${!t ? `<p class="sm">${S.teamErr || 'جارٍ التحميل…'}</p>` : o.map(p => `<button class="ac" data-a="who" data-v="${esc(p.email)}"><span style="flex:1">${esc(p.name)}${p.me ? ' (أنت، للتجربة)' : ''}<small>${p.active ? '' : 'الحساب موقوف · '}${p.camps.length ? p.camps.slice(0, 5).map(LE).join('، ') + (p.camps.length > 5 ? '…' : '') : 'لم يُسند إليه أي شاخص'}</small></span><span class="pl ${p.camps.length ? 's3' : 's0'}">${p.camps.length}</span></button>`).join('')}${t && !t.some(p => p.obs) ? '<div class="al y">لا يوجد مراقبون بعد.</div>' : ''}<p class="sm">لإضافة مراقب: افتح داش بورد متابعة التنفيذ، ثم تبويب «المستخدمون»، واختر الصلاحية «مراقب ميداني».<button class="b o" data-a="days">كشف حضور المراقبين</button></div>` + nav();
 };
 const aList = () => { const l = (G.d || []).filter(shown).sort((a, b) => S.ps.has(b.id) - S.ps.has(a.id) || a.id.localeCompare(b.id, 'en', { numeric: true })); return l.map(r => { const o = owner(r.id); return `<label class="ck"><input type="checkbox" data-c="asg" value="${esc(r.id)}" ${S.ps.has(r.id) ? 'checked' : ''}><span>${LE(r.id)}<small>${esc(r.co || 'دون شركة')} · المربع ${LE(r.sq || '—')}${o && o.email !== S.who ? ` · مع ${esc(o.name)}` : ''}</small></span></label>`; }).join('') || '<p class="sm">لا توجد نتائج.</p>'; };
 V.asg = () => {
@@ -275,22 +329,50 @@ V.map = () => head('الخريطة', S.hit ? `الشاخص ${LE(S.hit)}` : 'كل
 
 V.load = () => '<div class="lo"></div>';
 V.login = () => `<div class="lo"><div class="bx"><img src="logo.png" alt="شركة جمال بكر حريري للاستشارات الهندسية"><h2>متابعة التنفيذ حج 48</h2>${S.msg ? `<p class="er" role="alert">${esc(S.msg)}</p>` : ''}<form data-f="login"><label class="fd">البريد الإلكتروني<input id="em" type="email" autocomplete="username" dir="ltr" required value="${esc(S.em)}"></label><label class="fd">كلمة المرور<input id="pw" type="password" autocomplete="current-password" dir="ltr" required></label><button class="b" ${S.wait ? 'disabled' : ''}>${S.wait ? 'جارٍ الدخول…' : 'دخول'}</button></form>${inst()}<p class="sm" style="text-align:center">استخدم حساب داش بورد متابعة التنفيذ نفسه</p></div></div>`;
+const site = camp => { const ws = S.me.wc.filter(w => w.camp === camp), wcC = [0, 0, 0, 0, 0]; let late = 0; ws.forEach(w => { sum(w).forEach((x, i) => { wcC[i] += x; }); late += lateN(w); }); const t = (S.me.tents || {})[camp] && titems().length ? tSum(camp) : null, all = wcC.map((x, i) => x + (t ? t.c[i] : 0)); return { ws, wcC, t, late: late + (t ? t.late : 0), pend: wcC[3] + (t ? titems().filter(m => tCnt(camp, m[0])[3]).length : 0), st: all[0] === all.reduce((a, b) => a + b, 0) ? 0 : all[2] === all.reduce((a, b) => a + b, 0) ? 2 : 1 }; };
+const pct = c => { const n = c.reduce((a, b) => a + b, 0), p = n ? c[2] / n * 100 : 0; return (p && p < 1 ? 'أقل من 1' : Math.floor(p)) + '%'; };
 V.home = () => {
-  const l = S.me.wc.map(w => ({ w, n: lateN(w), c: sum(w) })).sort((a, b) => b.n - a.n || (a.w.camp > b.w.camp ? 1 : -1)), f = S.ft === 'late' ? l.filter(x => x.n) : l;
-  return head('مهامي اليوم', hijri(new Date()) + ' · ' + greg(new Date())) + `<div class="bd"><div class="cd hero"><h3>${esc(S.me.name)}</h3><div class="st"><div><b>${Object.keys(S.me.camps).length}</b>شواخص مسندة</div><div><b>${l.reduce((a, x) => a + x.n, 0)}</b>بنود متأخرة</div><div><b>${l.reduce((a, x) => a + x.c[3], 0)}</b>بانتظار الاعتماد</div></div></div>
+  const l = Object.keys(S.me.camps).map(c => ({ c, o: S.me.camps[c], ...site(c) })).sort((a, b) => b.late - a.late || a.c.localeCompare(b.c, 'en', { numeric: true })), f = S.ft === 'late' ? l.filter(x => x.late) : l;
+  return head('مهامي اليوم', hijri(new Date()) + ' · ' + greg(new Date())) + `<div class="bd"><div class="cd hero"><h3>${esc(S.me.name)}</h3><div class="st"><div><b>${l.length}</b>شواخص مسندة</div><div><b>${l.reduce((a, x) => a + x.late, 0)}</b>بنود متأخرة</div><div><b>${l.reduce((a, x) => a + x.pend, 0)}</b>بانتظار الاعتماد</div></div></div>
+  ${attCard()}
   ${S.me.trial ? '<div class="al y">وضع التجربة: التسجيلات تظهر في الداش بورد، ويمكن مسحها كلها بعد التجربة.</div>' : ''}
   ${l.length ? `<div class="sg">${[['all', 'الكل'], ['late', 'المتأخر']].map(([k, t]) => `<button data-a="ft" data-v="${k}" class="${S.ft === k ? 'on' : ''}">${t}</button>`).join('')}</div>` : `<div class="cd"><h3>لا توجد شواخص مسندة إليك</h3><p class="sm">${S.me.admin ? 'اختر الشواخص التي تريد التجربة عليها.' : 'تواصل مع مدير المشروع لإسناد الشواخص.'}</p></div>`}
-  ${f.map(({ w, n, c }) => `<button class="cd" data-a="open" data-v="${esc(w.k)}"><div class="rw"><h3 class="f">${esc(w.name)} · المخيم ${LE(w.camp)}</h3>${n ? `<span class="pl sl">${cnt(n, 'بند متأخر', 'بندان متأخران', 'بنود متأخرة')}</span>` : pill(whole(c))}</div><p class="sm">المربع ${LE(w.sq || '—')}${w.u ? ` · ${w.u} وحدة` : ''} · تم ${c[2]} من ${items().length} بندًا</p>${bar(c)}</button>`).join('')}
+  ${f.map(x => `<button class="cd" data-a="site" data-v="${esc(x.c)}"><div class="rw"><h3 class="f">الشاخص ${LE(x.c)}</h3>${x.late ? `<span class="pl sl">${cnt(x.late, 'بند متأخر', 'بندان متأخران', 'بنود متأخرة')}</span>` : pill(x.st)}</div><p class="sm">${esc(x.o.co || 'دون شركة')} · المربع ${LE(x.o.sq || '—')}</p>${x.ws.length ? `<div class="rw sm ln"><span class="f">${cnt(x.ws.length, 'دورة مياه واحدة', 'دورتا مياه', 'دورات مياه')}</span><b>${pct(x.wcC)}</b></div>${bar(x.wcC)}` : ''}${x.t ? `<div class="rw sm ln"><span class="f">أعمال الشاخص · ${nTent(x.c)} خيمة</span><b>${pct(x.t.c)}</b></div>${bar(x.t.c)}` : ''}</button>`).join('')}
   ${l.length && !f.length ? '<p class="sm">لا توجد بنود متأخرة.</p>' : ''}${S.me.admin ? '<button class="b o" data-a="pick">اختيار الشواخص</button>' : ''}${inst()}</div>` + nav();
 };
+/** الشاخص: دوراته، وأعماله نفسها */
+V.site = () => {
+  const c = S.c, o = S.me.camps[c], x = site(c), m = x.t && (S.sm === 't' || !x.ws.length) ? 't' : 'w';
+  return head(`الشاخص ${LE(c)}`, `${esc(o.co || 'دون شركة')} · المربع ${LE(o.sq || '—')}`, 1) + `<div class="bd">${x.ws.length && x.t ? `<div class="sg">${[['w', 'دورات المياه'], ['t', 'أعمال الشاخص']].map(([k, t]) => `<button data-a="smode" data-v="${k}" class="${m === k ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
+  ${m === 'w' ? x.ws.map(w => { const n = lateN(w), k = sum(w); return `<button class="cd" data-a="open" data-v="${esc(w.k)}"><div class="rw"><h3 class="f">${esc(w.name)}</h3>${n ? `<span class="pl sl">${cnt(n, 'بند متأخر', 'بندان متأخران', 'بنود متأخرة')}</span>` : pill(whole(k))}</div><p class="sm">${w.u ? `${w.u} وحدة · ` : ''}تم ${k[2]} من ${items().length} بندًا</p>${bar(k)}</button>`; }).join('') || '<p class="sm">لا توجد دورات مسجلة لهذا الشاخص.</p>'
+    : `<p class="sm">اضغط على البند لاختيار الخيام وتسجيلها. عدد الخيام ${nTent(c)}.</p>` + S.me.titems.map(([g, l]) => `<div class="gh">${esc(g)}</div><div class="cd li">${l.map(i => { const k = tCnt(c, i[0]), n = nTent(c), lt = tLate(c, i), tx = [k[2] && `تم ${k[2]}`, k[3] && `بانتظار الاعتماد ${k[3]}`, k[4] && `لم يُرسل ${k[4]}`, k[1] && `قيد التنفيذ ${k[1]}`].filter(Boolean).join(' · ') || 'لم يبدأ'; return `<button data-a="titem" data-v="${esc(i[0])}"><span class="f">${esc(i[1])}<small>${tx}${i[3] ? ` · <span ${lt ? 'style="color:#9E2A2B;font-weight:700"' : ''}>${lt ? 'متأخر، كان موعده' : 'الموعد'} ${hd(i[3])}</span>` : ''}</small>${bar(k)}</span><b class="pc">${k[2] === n ? '✓' : pct(k)}</b></button>`; }).join('')}</div>`).join('')}</div>` + nav();
+};
+/** اختيار الخيام لبند واحد */
+V.tn = () => {
+  const m = item(S.m), n = S.ns.size;
+  return head(esc(m[1]), `الشاخص ${LE(S.c)} · <span id="tc"></span>`, 1) + `<div class="bd mb"><div class="b2"><button class="b o sm2" data-a="tall">كل الخيام</button><button class="b o sm2" data-a="tnone">إلغاء التحديد</button><button class="b o sm2 ${S.paint ? 'on' : ''}" data-a="paint" aria-pressed="${!!S.paint}">تحديد بالسحب</button></div>
+  ${S.tn ? mapBox() : '<div class="cd"><p>جارٍ تحميل مخطط الخيام. يحتاج إلى اتصال أول مرة فقط.</p></div>'}<div class="lg">${[0, 1, 3, 2].map(i => `<span><i style="background:${SC[i]}"></i>${SN[i]}</span>`).join('')}</div></div><div class="b2 ft"><button class="b" style="background:#E0A030;color:#1f2733" data-a="cam" data-v="1" data-n="1">قيد التنفيذ، صورة</button><button class="b k" data-a="cam" data-v="2" data-n="1">تم التنفيذ، صورة</button></div>`;
+};
+function tcount() { const e = $('#tc'); if (e) e.textContent = S.ns.size ? `المحدد ${S.ns.size} من ${nTent(S.c)}` : 'اضغط على الخيام لتحديدها'; document.querySelectorAll('[data-n]').forEach(b => { b.disabled = !S.ns.size; }); }
+/* ---------- الحضور ---------- */
+const attToday = () => { const d = new Date(Date.now() + 108e5).toISOString().slice(0, 10); return (S.me.att || []).filter(a => a.day === d).concat(waiting().filter(r => r.fn === 'attend' && new Date(+new Date(r.at) + 108e5).toISOString().slice(0, 10) === d).map(r => ({ type: r.type, time: hm(new Date(r.at)), wait: true }))).sort((a, b) => a.time < b.time ? -1 : 1); };
+const attCard = () => {
+  const l = attToday(), z = l[l.length - 1], on = z && z.type === 'in';
+  return `<div class="cd rw"><div class="f"><h3>${on ? 'أنت في الموقع' : z ? 'سجّلت الانصراف' : 'لم تسجّل حضورك اليوم'}</h3><p class="sm">${l.map(a => `${a.type === 'in' ? 'حضور' : 'انصراف'} ${L(a.time)}${a.wait ? ' (لم يُرسل)' : a.note ? ` (${esc(a.note)})` : ''}`).join(' · ') || 'يُحفظ الوقت والموقع عند الضغط فقط'}</p></div><button class="b sm2 ${on ? 'o' : 'k'}" style="flex:none;width:auto" data-a="att" data-v="${on ? 'out' : 'in'}">${on ? 'تسجيل انصراف' : 'تسجيل حضور'}</button></div>`;
+};
+V.days = () => {
+  const d = S.day, day = d && new Date(d.day + 'T12:00:00Z');
+  return head('كشف الحضور', d ? `${hijri(day)} · ${greg(day)}` : 'جارٍ التحميل', 1) + `<div class="bd">${!d ? `<p class="sm">${S.dayErr || 'جارٍ التحميل…'}</p>` : `<div class="b2"><button class="b o sm2" data-a="day" data-v="-1">اليوم السابق</button><button class="b o sm2" data-a="day" data-v="1" ${d.day >= d.today ? 'disabled' : ''}>اليوم التالي</button></div>${d.rows.map(p => `<div class="cd"><div class="rw"><h3 class="f">${esc(p.name)}</h3>${p.in ? `<span class="pl s2">حضر ${L(p.in.time)}</span>` : '<span class="pl sl">لم يحضر</span>'}</div>${p.all.map(a => `<p class="sm">${a.type === 'in' ? 'حضور' : 'انصراف'} ${L(a.time)}${a.camp ? ` · ${+a.dist ? `على بعد ${a.dist} م من` : 'داخل'} الشاخص ${LE(a.camp)}` : ''}${a.note ? ` · <b style="color:#9E2A2B">${esc(a.note)}</b>` : ''} · <a href="https://www.google.com/maps?q=${+a.lat},${+a.lon}" target="_blank" rel="noopener">الموقع</a></p>`).join('')}</div>`).join('') || '<p class="sm">لا يوجد مراقبون بعد.</p>'}`}</div>`;
+};
+async function loadDay(day) { S.dayErr = ''; S.day = null; R(); try { S.day = await call('attendance', { day }); } catch (e) { if (e.message === 'AUTH') return relogin(); S.dayErr = e instanceof Srv ? e.message : 'تعذّر الاتصال. حاول مرة أخرى.'; } if (S.v === 'days') R(); }
 V.obj = () => {
   const w = W(S.k);
   return head(`${esc(w.name)}`, `المخيم ${LE(w.camp)} · المربع ${LE(w.sq || '—')}`, 1) + `<div class="bd"><p class="sm">${esc(w.co || 'دون شركة')}</p>${S.me.items.map(([g, l]) => `<div class="gh">${esc(g)}</div><div class="cd li">${l.map(m => { const s = stat(w, m[0]), lt = isLate(w, m); return `<button data-a="item" data-v="${esc(m[0])}"><span class="f">${esc(m[1])}${m[3] ? `<small ${lt ? 'style="color:#9E2A2B;font-weight:700"' : ''}>${lt ? 'متأخر، كان موعده' : 'الموعد النهائي'} ${hd(m[3])}</small>` : ''}</span>${pill(s)}</button>`; }).join('')}</div>`).join('')}</div>` + nav();
 };
-V.cam = () => { const w = W(S.k), m = item(S.m); return `<div class="cm"><div class="vf"><video id="vd" autoplay playsinline muted></video><div class="ms" id="ms">جارٍ تشغيل الكاميرا…</div><div class="tp"><div class="tg">${esc(w.name)} · المخيم ${LE(w.camp)}<br>${esc(m[1])} · ${SN[S.to]}</div><button class="ic" data-a="back" aria-label="إلغاء" style="font-size:24px">×</button></div></div><div class="ct"><div class="gp bad" id="gp">جارٍ تحديد الموقع…</div><button class="sh1" id="sh" data-a="shot" aria-label="التقاط الصورة" disabled></button></div></div>`; };
-V.shot = () => !S.shot ? head('مراجعة الصورة', 'التُقطت الصورة، وجارٍ تحديد الموقع', 1) + `<div class="bd"><div class="gp al y" id="gp" role="status">جارٍ تحديد الموقع…</div><p class="sm">تُكتب بيانات الموقع على الصورة تلقائيًا عند تحديده، ثم تظهر هنا للحفظ.</p></div><div class="ft"><button class="b o" data-a="retake">إعادة التصوير</button></div>` : head('مراجعة الصورة', 'تأكد من وضوحها قبل الحفظ', 1) + `<div class="bd">${S.shot.dist > FAR ? `<div class="al">موقعك يبعد ${S.shot.dist} مترًا عن الدورة. تأكد أنك في المكان الصحيح، وستظهر المسافة عند الاعتماد.</div>` : ''}<img class="ph" src="${S.shot.url}" alt="الصورة وعليها بيانات الموقع والشعار"></div><div class="b2 ft"><button class="b o" data-a="retake">إعادة التصوير</button><button class="b k" data-a="keep" ${S.wait ? 'disabled' : ''}>حفظ الصورة</button></div>`;
+V.cam = () => { const w = W(S.k), m = item(S.m); return `<div class="cm"><div class="vf"><video id="vd" autoplay playsinline muted></video><div class="ms" id="ms">جارٍ تشغيل الكاميرا…</div><div class="tp"><div class="tg">${w.tent ? '' : esc(w.name) + ' · '}الشاخص ${LE(w.camp)}${w.tent ? `<br>${nsTxt([...S.ns].sort((a, b) => a - b), w.camp)}` : ''}<br>${esc(m[1])} · ${SN[S.to]}</div><button class="ic" data-a="back" aria-label="إلغاء" style="font-size:24px">×</button></div></div><div class="ct"><div class="gp bad" id="gp">جارٍ تحديد الموقع…</div><button class="sh1" id="sh" data-a="shot" aria-label="التقاط الصورة" disabled></button></div></div>`; };
+V.shot = () => !S.shot ? head('مراجعة الصورة', 'التُقطت الصورة، وجارٍ تحديد الموقع', 1) + `<div class="bd"><div class="gp al y" id="gp" role="status">جارٍ تحديد الموقع…</div><p class="sm">تُكتب بيانات الموقع على الصورة تلقائيًا عند تحديده، ثم تظهر هنا للحفظ.</p></div><div class="ft"><button class="b o" data-a="retake">إعادة التصوير</button></div>` : head('مراجعة الصورة', 'تأكد من وضوحها قبل الحفظ', 1) + `<div class="bd">${S.shot.dist > FAR ? `<div class="al">موقعك يبعد ${S.shot.dist} مترًا عن ${isT(S.k) ? 'الشاخص' : 'الدورة'}. تأكد أنك في المكان الصحيح، وستظهر المسافة عند الاعتماد.</div>` : ''}<img class="ph" src="${S.shot.url}" alt="الصورة وعليها بيانات الموقع والشعار"></div><div class="b2 ft"><button class="b o" data-a="retake">إعادة التصوير</button><button class="b k" data-a="keep" ${S.wait ? 'disabled' : ''}>حفظ الصورة</button></div>`;
 V.out = () => {
-  const row = (r, x) => { const w = W(r.k), m = item(r.item); return `<div class="cd rw">${r.th ? `<img class="th" src="${r.th}" alt="">` : ''}<div class="f"><h3>${esc(m ? m[1] : r.item)}</h3><p class="sm">${esc(w ? w.name : 'دورة المياه')} · المخيم ${LE(r.camp)}<br>${greg(new Date(r.at))} · ${L(hm(new Date(r.at)))}</p>${x}</div></div>`; };
+  const row = (r, x) => { if (r.fn === 'attend') return `<div class="cd"><h3>${r.type === 'in' ? 'تسجيل حضور' : 'تسجيل انصراف'}</h3><p class="sm">${greg(new Date(r.at))} · ${L(hm(new Date(r.at)))}</p>${x}</div>`; const w = W(r.k), m = item(r.item); return `<div class="cd rw">${r.th ? `<img class="th" src="${r.th}" alt="">` : ''}<div class="f"><h3>${esc(m ? m[1] : r.item)}</h3><p class="sm">${r.ns ? nsTxt(r.ns, r.camp) : esc(w ? w.name : 'دورة المياه')} · المخيم ${LE(r.camp)}<br>${greg(new Date(r.at))} · ${L(hm(new Date(r.at)))}</p>${x}</div></div>`; };
   const s = mine().filter(r => r.s === 'sent').sort((a, b) => b.at < a.at ? -1 : 1);
   return head('الإرسال', S.net ? 'يُرسل كل تسجيل فور حفظه' : 'تُحفظ التسجيلات على الهاتف') + `<div class="bd">${S.err ? `<div class="al">${esc(S.err)}</div>` : ''}${!S.net ? '<div class="al y">لا يوجد اتصال. تابع التسجيل والتصوير، وسيُرسل كل شيء عند عودة الشبكة وفتح التطبيق.</div>' : ''}
   <div class="gh">في انتظار الإرسال (${waiting().length})</div>${waiting().map(r => row(r, '<span class="pl s1">محفوظ على الهاتف</span>')).join('') || '<p class="sm">لا يوجد شيء في الانتظار.</p>'}${waiting().length ? `<button class="b" data-a="sync" ${S.busy ? 'disabled' : ''}>${S.busy ? 'جارٍ الإرسال…' : 'إرسال الآن'}</button>` : ''}
@@ -301,8 +383,8 @@ const SH = {
   inst: () => `<h3>تثبيت التطبيق</h3>${(IOS ? ['افتح هذه الصفحة في متصفح Safari.', 'اضغط زر المشاركة، وهو مربع يخرج منه سهم إلى أعلى.', 'اختر «إضافة إلى الشاشة الرئيسية»، ثم «إضافة».', 'افتح التطبيق من أيقونته وسجّل الدخول.'] : ['افتح هذه الصفحة في متصفح Chrome.', 'اضغط قائمة النقاط الثلاث أعلى الشاشة.', 'اختر «إضافة إلى الشاشة الرئيسية»، ثم «تثبيت».', 'افتح التطبيق من أيقونته.']).map((t, i) => `<div class="rw"><span class="pl s3">${i + 1}</span><p class="f">${t}</p></div>`).join('')}<button class="b" data-a="close">حسنًا</button>`,
   item: () => { const m = item(S.m), w = W(S.k), s = stat(w, S.m); return `<h3>${esc(m[1])}</h3><p class="sm">${esc(w.name)} · المخيم ${LE(w.camp)} · ${SN[s]}</p>${s === 2 ? '<p>البند معتمد «تم التنفيذ»، ولا يمكن تغييره من هنا.</p>' : waiting().some(r => r.k === w.k && r.item === S.m && r.to === 2) ? '<p>لهذا البند تسجيل محفوظ على الهاتف في انتظار الإرسال.</p>' : `${s === 3 ? '' : `<button class="b" style="background:#E0A030;color:#1f2733" data-a="cam" data-v="1">قيد التنفيذ، التقاط صورة${s === 1 || s === 4 ? ' جديدة' : ''}</button>`}<button class="b k" data-a="cam" data-v="2">${s === 3 ? 'التقاط صورة جديدة لـ«تم التنفيذ»' : 'تم التنفيذ، التقاط الصورة'}</button><p class="sm">الصورة والموقع إجباريان مع كل تسجيل. ويمكن إضافة أكثر من صورة أثناء التنفيذ.</p>`}<button class="b o" data-a="close">إغلاق</button>`; },
   camp: () => {
-    const r = G.d.find(x => x.id === S.hit), ws = S.me.wc.filter(w => w.camp === S.hit), my = !!S.me.camps[S.hit];
-    return `<h3>الشاخص ${LE(r.id)}</h3><p class="sm">${esc(r.co || 'دون شركة')} · المربع ${LE(r.sq || '—')} · ${cnt(r.n, 'دورة واحدة', 'دورتان', 'دورات')}${r.path ? '' : '<br>لا توجد حدود مرسومة لهذا الشاخص، وموقعه من مواقع دوراته.'}</p>${my ? ws.map(w => `<button class="ac" data-a="open" data-v="${esc(w.k)}"><span style="flex:1">${esc(w.name)}<small>تم ${sum(w)[2]} من ${items().length} بندًا</small></span>${lateN(w) ? '<span class="pl sl">متأخر</span>' : pill(whole(sum(w)))}</button>`).join('') : '<p>هذا الشاخص غير مسند إليك.</p>'}<button class="b o" data-a="close">إغلاق</button>`;
+    const r = G.d.find(x => x.id === S.hit), my = !!S.me.camps[S.hit], n = nTent(S.hit), x = my && site(S.hit);
+    return `<h3>الشاخص ${LE(r.id)}</h3><p class="sm">${esc(r.co || 'دون شركة')} · المربع ${LE(r.sq || '—')}<br>${[r.n && cnt(r.n, 'دورة مياه واحدة', 'دورتا مياه', 'دورات مياه'), n && n + ' خيمة'].filter(Boolean).join(' · ')}${!r.path ? '<br>لا توجد حدود مرسومة لهذا الشاخص، وموقعه من مواقع دوراته.' : r.ap ? '<br>الحدود تقريبية من مخطط الخيام.' : ''}</p>${my ? `<p>${x.late ? cnt(x.late, 'بند متأخر', 'بندان متأخران', 'بنود متأخرة') : SN[x.st]}</p><button class="b" data-a="site" data-v="${esc(r.id)}">فتح الشاخص</button>` : '<p>هذا الشاخص غير مسند إليك.</p>'}<button class="b o" data-a="close">إغلاق</button>`;
   },
   move: () => { const m = diff().add.filter(a => a[1]).map(a => [a[0], owner(a[0]).name]), by = {}; m.forEach(([c, n]) => (by[n] = by[n] || []).push(c)); return `<h3>نقل شواخص من مراقب آخر</h3><p>لكل شاخص مراقب واحد. ستُنقل هذه الشواخص، وتبقى سجلاتها كما هي:</p>${Object.entries(by).map(([n, l]) => `<div class="cd"><h3>من ${esc(n)} (${l.length})</h3><p class="sm">${l.slice(0, 30).map(LE).join('، ')}${l.length > 30 ? '…' : ''}</p></div>`).join('')}<button class="b" data-a="doasg">نقل وحفظ</button><button class="b o" data-a="close">إلغاء</button>`; },
   acc: () => `<h3>${esc(S.me.name)}</h3><p class="sm">${LE(S.me.email)}<br>آخر تحديث للبيانات ${L(hm(new Date(S.me.t)))}، ${greg(new Date(S.me.t))}</p>${S.me.admin ? '<button class="b o" data-a="pick">اختيار الشواخص</button>' : ''}${S.me.admin && S.me.trial ? '<button class="b x" data-a="askclear">مسح سجلات التجربة</button>' : ''}<button class="b o" data-a="logout">تسجيل الخروج</button><button class="b" data-a="close">إغلاق</button>`,
@@ -312,19 +394,19 @@ const SH = {
 
 let last = '';
 function R() {
-  const key = S.v + (S.k || ''), a = $('.bd') && $('.bd').scrollTop;
+  const key = S.v + (S.k || '') + (S.c || ''), a = $('.bd') && $('.bd').scrollTop;
   if (S.v === 'cam' && last === key && $('#vd')) return; // لا يُعاد رسم الكاميرا وهي تعمل
   const f = document.activeElement && document.activeElement.id, keep = S.v === 'login' && last === key && $('#pw') ? [$('#em').value, $('#pw').value] : null;
   $('#app').innerHTML = V[S.v]() + (S.sh ? `<div class="ov" data-a="close0"><div class="sh" role="dialog" aria-modal="true">${SH[S.sh]()}</div></div>` : '') + (S.t ? `<div class="ts" role="status">${esc(S.t)}</div>` : '');
   if (keep) { $('#em').value = keep[0]; $('#pw').value = keep[1]; }
   if (key === last && $('.bd')) $('.bd').scrollTop = a;
   if (f && key === last && document.getElementById(f)) document.getElementById(f).focus();
-  last = key; mount(); if (S.v === 'asg') count();
+  last = key; mount(); if (S.v === 'asg') count(); if (S.v === 'tn') tcount();
 }
 let tm; const toast = t => { S.t = t; clearTimeout(tm); tm = setTimeout(() => { S.t = ''; const e = $('.ts'); if (e) e.remove(); }, 3200); R(); };
 // زر الرجوع في الهاتف يعود خطوة داخل التطبيق
-const go = (v, o = {}) => { Object.assign(S, o, { v, sh: null }); history.pushState({ d: (history.state && history.state.d || 0) + 1, v, k: S.k, m: S.m }, ''); R(); };
-addEventListener('popstate', e => { restCam(); S.raw = null; const s = e.state; if (!S.me) return; if (S.sh) S.sh = null; let v = s && s.v || 'home'; if (v === 'shot' || v === 'login') v = 'home'; Object.assign(S, { v, k: s && s.k || S.k, m: s && s.m || S.m }); if (v === 'asg' && !(S.team && S.team.some(p => p.email === S.who))) S.v = 'home'; if ((v === 'obj' || v === 'cam') && !W(S.k)) S.v = 'home'; last = ''; R(); if (S.v === 'cam') startCam(); });
+const go = (v, o = {}) => { Object.assign(S, o, { v, sh: null }); history.pushState({ d: (history.state && history.state.d || 0) + 1, v, k: S.k, m: S.m, c: S.c }, ''); R(); };
+addEventListener('popstate', e => { restCam(); S.raw = null; const s = e.state; if (!S.me) return; if (S.sh) S.sh = null; let v = s && s.v || 'home'; if (v === 'shot' || v === 'login') v = 'home'; Object.assign(S, { v, k: s && s.k || S.k, m: s && s.m || S.m, c: s && s.c || S.c }); G.v = null; if (v === 'asg' && !(S.team && S.team.some(p => p.email === S.who))) S.v = 'home'; if ((v === 'obj' || v === 'cam') && !W(S.k) || (v === 'site' || v === 'tn') && !S.me.camps[S.c] || v === 'cam' && isT(S.k) && !S.ns.size) S.v = 'home'; last = ''; R(); if (S.v === 'cam') startCam(); });
 
 /* ---------- الكاميرا والموقع ---------- */
 // الكاميرا لا تنتظر الموقع: تُلتقط الصورة فورًا، ويُضاف الموقع عند تحديده. وتبقى جاهزة 40 ثانية للصورة التالية
@@ -337,7 +419,7 @@ function ready() { const b = $('#sh'), v = $('#vd'); if (b) b.disabled = !(strea
 function gpsText(err) {
   const e = $('#gp'); if (!e) return;
   let t = 'جارٍ تحديد الموقع، ويمكنك التصوير الآن', bad = false;
-  if (near()) { const d = dist(W(S.k), fix); bad = d > FAR; t = `الموقع محدد بدقة ${fix.acc} م${bad ? `<br>تبعد ${d} م عن الدورة` : ''}<br>${L(fix.lat + ', ' + fix.lon)}`; }
+  if (near()) { const d = dist(W(S.k), fix); bad = d > FAR; t = `الموقع محدد بدقة ${fix.acc} م${bad ? `<br>تبعد ${d} م عن ${S.k && isT(S.k) ? 'الشاخص' : 'الدورة'}` : ''}<br>${L(fix.lat + ', ' + fix.lon)}`; }
   else if (err) { bad = true; t = err === 1 ? 'اسمح للتطبيق باستخدام الموقع من إعدادات الهاتف، ثم حاول من جديد' : 'لم يتحدد الموقع بعد. فعّل خدمة الموقع في الهاتف واقترب من مكان مكشوف'; }
   e.innerHTML = t; e.className = 'gp' + (S.v === 'shot' ? ' al' + (bad ? '' : ' y') : bad ? ' bad' : '');
 }
@@ -364,7 +446,13 @@ async function startCam() {
     stream = s; show();
   } catch (e) { const m = $('#ms'); if (m) m.textContent = e.name === 'NotAllowedError' ? 'اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، ثم افتحها من جديد.' : 'تعذّر تشغيل الكاميرا. أغلق أي تطبيق آخر يستخدمها ثم حاول من جديد.'; }
 }
-function dist(w, p) { if (!w || !w.ll) return 0; const r = Math.PI / 180, x = (p.lon - w.ll[0]) * r * Math.cos(p.lat * r), y = (p.lat - w.ll[1]) * r; return Math.round(Math.hypot(x, y) * 6371000); }
+function polyDist(poly, p) { // صفر داخل الحدود
+  if (!poly || poly.length < 3) return 0;
+  const kx = 111320 * Math.cos(p.lat * Math.PI / 180), P = poly.map(q => [(q[0] - p.lon) * kx, (q[1] - p.lat) * 110700]); let ins = false, d = Infinity;
+  P.forEach((a, i) => { const b = P[(i + 1) % P.length], x = b[0] - a[0], y = b[1] - a[1], l = x * x + y * y, t = l ? Math.max(0, Math.min(1, -(a[0] * x + a[1] * y) / l)) : 0; if ((a[1] > 0) !== (b[1] > 0) && a[0] - a[1] * x / y > 0) ins = !ins; d = Math.min(d, Math.hypot(a[0] + t * x, a[1] + t * y)); });
+  return ins ? 0 : Math.round(d);
+}
+function dist(w, p) { if (w && w.tent) return polyDist(w.p, p); if (!w || !w.ll) return 0; const r = Math.PI / 180, x = (p.lon - w.ll[0]) * r * Math.cos(p.lat * r), y = (p.lat - w.ll[1]) * r; return Math.round(Math.hypot(x, y) * 6371000); }
 const logo = new Image(); logo.src = 'logo.png';
 function fit(g, t, max, sz, w = 800) { do g.font = `${w} ${sz}px Almarai, Tahoma, sans-serif`; while (g.measureText(t).width > max && --sz > 12); }
 async function shoot() {
@@ -384,7 +472,7 @@ async function stamp() {
   g.fillStyle = 'rgba(16,30,52,.8)'; g.fillRect(0, y, cw, ph); g.fillStyle = '#C9A46A'; g.fillRect(0, y, cw, U(4));
   g.fillStyle = '#fff'; g.beginPath(); if (g.roundRect) g.roundRect(U(20), y + U(18), U(236), U(78), U(10)); else g.rect(U(20), y + U(18), U(236), U(78)); g.fill(); g.drawImage(logo, U(30), y + U(25), U(216), U(216 * 240 / 814));
   g.textAlign = 'right'; g.direction = 'rtl'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-  let t = `${w.name} · المخيم ${L(w.camp)} · المربع ${L(w.sq || '—')}`; fit(g, t, X - U(280), U(33)); g.fillText(t, X, y + U(36));
+  let t = `${w.tent ? nsTxt([...S.ns].sort((a, b) => a - b), w.camp) : w.name} · المخيم ${L(w.camp)} · المربع ${L(w.sq || '—')}`; fit(g, t, X - U(280), U(33)); g.fillText(t, X, y + U(36));
   t = `${m[1]} · ${SN[S.to]}`; g.fillStyle = S.to === 2 ? '#35B577' : '#E0A030'; g.beginPath(); g.arc(X - U(10), y + U(79), U(10), 0, 7); g.fill(); g.fillStyle = '#fff'; fit(g, t, X - U(320), U(31)); g.fillText(t, X - U(32), y + U(80));
   t = `${hijri(at)} · ${greg(at)} · ${L(hm(at))} · ${L(p.lat + ', ' + p.lon)} بدقة ${p.acc} م · ${S.me.name}`; fit(g, t, cw - U(48), U(26), 700); g.fillText(t, X, y + U(124));
   const url = c.toDataURL('image/jpeg', .8), th = document.createElement('canvas'); th.width = 124; th.height = 156; const q = Math.max(124 / cw, 156 / ch); th.getContext('2d').drawImage(c, (124 - cw * q) / 2, 0, cw * q, ch * q);
@@ -395,7 +483,7 @@ async function stamp() {
 /* ---------- الحفظ والإرسال ---------- */
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 async function add(r) {
-  const o = { id: uuid(), s: 'wait', email: S.me.email, k: S.k, camp: W(S.k).camp, item: S.m, at: new Date().toISOString(), ...r };
+  const o = { id: uuid(), s: 'wait', email: S.me.email, k: S.k, camp: W(S.k).camp, item: S.m, ...(isT(S.k) ? { ns: [...S.ns].sort((a, b) => a - b), ver: S.tn.v } : {}), at: new Date().toISOString(), ...r };
   await qPut(o); S.q.push(o); // يُحفظ على الهاتف أولًا دائمًا، ثم يُرسل
 }
 let again = 0, timer;
@@ -405,10 +493,10 @@ async function sync(quiet) {
   S.busy = true; S.err = ''; if (S.v !== 'login') R();
   try {
     for (const r of waiting().sort((a, b) => a.at < b.at ? -1 : 1)) {
-      const { id, k, item, to, at, lat, lon, acc, img } = r;
+      const { id, k, item, to, at, lat, lon, acc, img, ns, ver, type } = r;
       try {
-        const v = await call('record', { r: { id, k, item, to, at, lat, lon, acc, img } });
-        const w = W(k); if (w) w.st = v.st;
+        if (r.fn === 'attend') S.me.att = await call('attend', { r: { id, type, at, lat, lon, acc } });
+        else { const v = await call('record', { r: { id, k, item, to, at, lat, lon, acc, img, ns, ver } }), w = W(k); if (w) w.st = v.st; }
         r.s = 'sent'; delete r.img; await qPut(r); await kv.set('me', S.me); S.net = true; again = 0; R();
       } catch (e) {
         if (!(e instanceof Srv)) throw e;
@@ -432,16 +520,27 @@ async function relogin() { S.token = null; S.team = null; await kv.del('token');
 /* ---------- الأوامر ---------- */
 const A = {
   tab: d => { stopCam(); stopGps(); if (d.v === 'team') loadTeam(); if (d.v === 'map') loadMap(); if (S.v !== d.v) { G.v = null; S.hit = null; go(d.v); } }, back: () => history.back(), ft: d => { S.ft = d.v; R(); }, open: d => { go('obj', { k: d.v }); warmGps(); },
+  site: d => { if (S.c !== d.v) S.sm = 'w'; go('site', { c: d.v }); warmGps(); }, smode: d => { S.sm = d.v; R(); },
+  titem: d => { loadMap(); G.v = null; go('tn', { m: d.v, k: 't:' + S.c, ns: new Set(), paint: false }); },
+  tall: () => { const a = tStat(S.c, S.m); S.ns = new Set(); for (let i = 1; i < a.length; i++) if (a[i] !== 2) S.ns.add(i); tcount(); draw(); if (S.ns.size < a.length - 1) toast('حُددت كل الخيام ما عدا المعتمد منها'); }, tnone: () => { S.ns.clear(); tcount(); draw(); }, paint: () => { S.paint = !S.paint; R(); },
+  days: () => { S.sh = null; go('days'); loadDay(); }, day: d => loadDay(new Date(+new Date(S.day.day + 'T12:00:00Z') + d.v * 864e5).toISOString().slice(0, 10)),
+  att: async d => {
+    if (S.wait) return; if (!navigator.geolocation) return toast('هذا المتصفح لا يدعم تحديد الموقع');
+    S.wait = true; const at = new Date().toISOString(); toast('جارٍ تحديد موقعك…');
+    const p = near() && fix.acc < 60 ? fix : await new Promise(ok => navigator.geolocation.getCurrentPosition(p => ok({ lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) }), e => ok(e.code === 1 ? 'اسمح للتطبيق باستخدام الموقع من إعدادات الهاتف، ثم حاول من جديد' : 'لم يتحدد موقعك. فعّل خدمة الموقع وحاول من جديد في مكان مكشوف'), { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 }));
+    S.wait = false; if (typeof p === 'string') return toast(p);
+    const o = { id: uuid(), fn: 'attend', s: 'wait', email: S.me.email, type: d.v, at, lat: p.lat, lon: p.lon, acc: p.acc }; await qPut(o); S.q.push(o); toast(d.v === 'in' ? 'سُجّل حضورك' : 'سُجّل انصرافك'); sync(true);
+  },
   item: d => { S.m = d.v; S.sh = 'item'; R(); }, close: () => { S.sh = null; R(); }, close0: (d, e) => { if (e.target.classList.contains('ov')) A.close(); },
   acc: () => { S.sh = 'acc'; R(); }, askclear: () => { S.sh = 'clear'; R(); }, sync: () => { again = 0; sync(); },
-  cam: d => { go('cam', { to: +d.v }); startCam(); }, shot: () => { $('#sh').disabled = true; shoot().catch(e => { S.v = 'obj'; toast('تعذّر حفظ الصورة: ' + e.message); }); },
+  cam: d => { go('cam', { to: +d.v }); startCam(); }, shot: () => { $('#sh').disabled = true; shoot().catch(e => { S.v = isT(S.k) ? 'tn' : 'obj'; toast('تعذّر حفظ الصورة: ' + e.message); }); },
   install: async () => { if (!ask) { S.sh = 'inst'; return R(); } const p = ask; ask = null; p.prompt(); const c = await p.userChoice.catch(() => null); if (!c || c.outcome !== 'accepted') ask = null; R(); },
   retake: () => { S.shot = S.raw = null; S.v = 'cam'; R(); startCam(); },
   keep: async () => {
     if (S.wait) return; S.wait = true; const s = S.shot;
     try { await add({ to: S.to, at: s.at, lat: s.lat, lon: s.lon, acc: s.acc, img: s.url.split(',')[1], th: s.th }); }
     catch (e) { S.wait = false; return toast('لم تُحفظ الصورة. تأكد من وجود مساحة على الهاتف ثم حاول من جديد.'); }
-    S.wait = false; S.shot = null; S.v = 'obj'; history.back(); toast(S.net ? 'حُفظت الصورة، وجارٍ إرسالها' : 'حُفظت على الهاتف في انتظار الإرسال'); sync(true);
+    S.wait = false; S.shot = null; S.ns = new Set(); S.v = isT(S.k) ? 'tn' : 'obj'; history.back(); toast(S.net ? 'حُفظت الصورة، وجارٍ إرسالها' : 'حُفظت على الهاتف في انتظار الإرسال'); sync(true);
   },
   drop: async d => { await qDel(d.v); S.q = S.q.filter(r => r.id !== d.v); R(); },
   pick: async () => { S.sh = null; if (!S.net) return toast('اختيار الشواخص يحتاج إلى اتصال'); toast('جارٍ التحميل…'); await loadTeam(); const p = S.team && S.team.find(x => x.me); if (p) A.who({ v: p.email }); else toast(S.teamErr || 'تعذّر التحميل. حاول مرة أخرى.'); },
@@ -490,7 +589,7 @@ app.addEventListener('input', e => { if (e.target.dataset.i === 'mf') { const t 
 addEventListener('resize', mount);
 addEventListener('online', () => { S.net = true; again = 0; if (S.me) { R(); sync(true); } });
 addEventListener('offline', () => { S.net = false; if (S.me) R(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCam(); stopGps(); } else { if (live()) startCam(); else if (S.v === 'shot' && S.raw) startGps(); sync(true); if (S.me && S.token && S.net && !live() && !S.busy && Date.now() - new Date(S.me.t) > 6e5) refresh().then(() => { if (!S.sh && ['home', 'map', 'out'].includes(S.v)) R(); }).catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCam(); stopGps(); } else { if (live()) startCam(); else if (S.v === 'shot' && S.raw) startGps(); sync(true); if (S.me && S.token && S.net && !live() && !S.busy && Date.now() - new Date(S.me.t) > 6e5) refresh().then(() => { if (!S.sh && ['home', 'map', 'out', 'site'].includes(S.v)) R(); }).catch(() => {}); } });
 
 (async () => {
   if ('serviceWorker' in navigator) {
