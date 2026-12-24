@@ -1,5 +1,5 @@
 // يحفظ ملفات الصفحة على الهاتف لتفتح دون اتصال. غيّر الرقم هنا وفي app.js مع كل تحديث للملفات.
-const N = 11, V = 'field-' + N;
+const N = 12, V = 'field-' + N;
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.json', 'logo.png', 'bg.jpg', 'icon-192.png', 'icon-512.png', 'almarai-400.ttf', 'almarai-700.ttf', 'almarai-800.ttf'];
 // رقم النسخة في العنوان يتجاوز أي نسخة محفوظة في الطريق. ولا تُعتمد النسخة إلا إذا كان app.js منها فعلًا
 async function put(c, f) {

@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const API = window.FIELD_API_URL || 'https://script.google.com/macros/s/AKfycbz2nSWaOW7TUf_C8pqTh0a2QwnARtBoQOBUenxhoOsf6gP_nB_Gu_sCNnLop-Z6ns7n/exec';
-const VER = 11;                                   // نسخة التطبيق، وتطابق رقم V في sw.js
+const VER = 12;                                   // نسخة التطبيق، وتطابق رقم V في sw.js
 const D0 = Date.UTC(2026, 11, 22);              // اليوم 1 في جدول البنود = 13 رجب 1448
 const SN = ['لم يُنفَّذ', 'قيد التنفيذ', 'تم التنفيذ', 'بانتظار الاعتماد', 'في انتظار الإرسال'], SC = ['#8a93a3', '#E0A030', '#1E8E5A', '#3F78BD', '#7E57C2'];
 const FAR = 50;
@@ -57,7 +57,7 @@ function W(k) {
   const camp = k.slice(2), c = S.me.camps[camp]; if (!c || !(S.me.tents || {})[camp]) return undefined;
   return { k, camp, name: 'أعمال الشاخص', co: c.co, sq: c.sq, p: c.p, tent: true, get st() { return S.me.tents[camp]; }, set st(v) { S.me.tents[camp] = v; } };
 }
-/* الخيام: القيمة رقم واحد لكل الخيام، أو نص أول خانة فيه هي العامة ثم خانة لكل خيمة («.» = العامة)، كما في الداش بورد */
+/* الخيام: القيمة رقم واحد لكل الخيام، أو نص أول خانة فيه هي العامة ثم خانة لكل خيمة («.» = العامة)، كما في المنصة */
 const tv = (x, n) => { if (!x) return 0; if (typeof x === 'number') return x; const c = x[n]; return +(c && c !== '.' ? c : x[0]); };
 function campIdx() { // ترتيب الخيمة داخل شاخصها هو رقمها
   if (!S.tn || G.ix && G.ixs === S.tn) return G.ix || {};
@@ -146,7 +146,7 @@ function frame(l, pad = 60, top = 2.2) {
   const k = Math.min(G.w / (x1 - x0 + pad), G.h / (y1 - y0 + pad), top);
   G.v = { k, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
-/* الصورة الجوية: بلاطات الخريطة نفسها المستخدمة في الداش بورد */
+/* الصورة الجوية: بلاطات الخريطة نفسها المستخدمة في المنصة */
 const TILE = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const lonX = (l, n) => (l + 180) / 360 * n, latY = (l, n) => { const a = l * Math.PI / 180; return (1 - Math.log(Math.tan(a) + 1 / Math.cos(a)) / Math.PI) / 2 * n; };
 const xLon = (x, n) => x / n * 360 - 180, yLat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
@@ -182,7 +182,7 @@ function tents() {
   }
   return G.tents = [...m.values()];
 }
-/** خيام شاخص واحد بأركانها، ورقم كل خيمة هو رقمها في الداش بورد */
+/** خيام شاخص واحد بأركانها، ورقم كل خيمة هو رقمها في المنصة */
 function campTents(c) {
   G.ct = G.ct && G.ct.src === S.tn && G.ct.P === G.P ? G.ct : { src: S.tn, P: G.P, m: {} };
   return G.ct.m[c] || (G.ct.m[c] = (campIdx()[c] || []).map((i, j) => { const q = tentQuad(i); return { n: j + 1, q, x: (q[0][0] + q[2][0]) / 2, y: (q[0][1] + q[2][1]) / 2, w: Math.min(Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]), Math.hypot(q[1][0] - q[2][0], q[1][1] - q[2][1])) }; }));
@@ -364,7 +364,7 @@ const nCamp = n => cnt(n, 'شاخص واحد', 'شاخصان', n > 10 ? 'شاخ�
 function count() { const p = $('.hd p'), d = diff(), b = $('[data-a=saveasg]'); if (p) p.textContent = `المحدد ${S.ps.size}`; if (b) { b.disabled = !(d.add.length + d.del.length) || !!S.wait; b.textContent = S.wait ? 'جارٍ الحفظ…' : 'حفظ الإسناد' + (d.add.length || d.del.length ? ` (${[d.add.length && 'إضافة ' + d.add.length, d.del.length && 'إلغاء ' + d.del.length].filter(Boolean).join('، ')})` : ''); } }
 V.team = () => {
   const t = S.team, tot = S.map ? Object.keys(S.map.c).length : 0, n = t ? t.reduce((a, p) => a + p.camps.length, 0) : 0, o = t ? t.slice().sort((a, b) => a.me - b.me || a.name.localeCompare(b.name, 'ar')) : [];
-  return head('إسناد الشواخص', t && tot ? `المسند ${n} من ${tot} شاخصًا` : 'المراقبون وشواخصهم') + `<div class="bd">${!t ? `<p class="sm">${S.teamErr || 'جارٍ التحميل…'}</p>` : o.map(p => `<button class="ac" data-a="who" data-v="${esc(p.email)}"><span style="flex:1">${esc(p.name)}${p.me ? ' (أنت، للتجربة)' : ''}<small>${p.active ? '' : 'الحساب موقوف · '}${p.camps.length ? p.camps.slice(0, 5).map(LE).join('، ') + (p.camps.length > 5 ? '…' : '') : 'لم يُسند إليه أي شاخص'}</small></span><span class="pl ${p.camps.length ? 's3' : 's0'}">${p.camps.length}</span></button>`).join('')}${t && !t.some(p => p.obs) ? '<div class="al y">لا يوجد مراقبون بعد.</div>' : ''}<p class="sm">لإضافة مراقب: افتح داش بورد متابعة التنفيذ، ثم تبويب «المستخدمون»، واختر الصلاحية «مراقب ميداني».<button class="b o" data-a="days">كشف حضور المراقبين</button></div>` + nav();
+  return head('إسناد الشواخص', t && tot ? `المسند ${n} من ${tot} شاخصًا` : 'المراقبون وشواخصهم') + `<div class="bd">${!t ? `<p class="sm">${S.teamErr || 'جارٍ التحميل…'}</p>` : o.map(p => `<button class="ac" data-a="who" data-v="${esc(p.email)}"><span style="flex:1">${esc(p.name)}${p.me ? ' (أنت، للتجربة)' : ''}<small>${p.active ? '' : 'الحساب موقوف · '}${p.camps.length ? p.camps.slice(0, 5).map(LE).join('، ') + (p.camps.length > 5 ? '…' : '') : 'لم يُسند إليه أي شاخص'}</small></span><span class="pl ${p.camps.length ? 's3' : 's0'}">${p.camps.length}</span></button>`).join('')}${t && !t.some(p => p.obs) ? '<div class="al y">لا يوجد مراقبون بعد.</div>' : ''}<p class="sm">لإضافة مراقب: افتح منصة متابعة التنفيذ، ثم تبويب «المستخدمون»، واختر الصلاحية «مراقب ميداني».<button class="b o" data-a="days">كشف حضور المراقبين</button></div>` + nav();
 };
 const aList = () => { const l = (G.d || []).filter(shown).sort((a, b) => S.ps.has(b.id) - S.ps.has(a.id) || a.id.localeCompare(b.id, 'en', { numeric: true })); return l.map(r => { const o = owner(r.id); return `<label class="ck"><input type="checkbox" data-c="asg" value="${esc(r.id)}" ${S.ps.has(r.id) ? 'checked' : ''}><span>${LE(r.id)}<small>${esc(r.co || 'دون شركة')} · المربع ${LE(r.sq || '—')}${o && o.email !== S.who ? ` · مع ${esc(o.name)}` : ''}</small></span></label>`; }).join('') || '<p class="sm">لا توجد نتائج.</p>'; };
 V.asg = () => {
@@ -378,7 +378,7 @@ V.map = () => head('الخريطة', S.hit ? `الشاخص ${LE(S.hit)}` : 'كل
 
 
 V.load = () => '<div class="lo"></div>';
-V.login = () => `<div class="lo"><div class="bx"><img src="logo.png" alt="شركة جمال بكر حريري للاستشارات الهندسية"><h2>متابعة التنفيذ حج 48</h2>${moved()}${S.msg ? `<p class="er" role="alert">${esc(S.msg)}</p>` : ''}<form data-f="login"><label class="fd">البريد الإلكتروني<input id="em" type="email" autocomplete="username" dir="ltr" required value="${esc(S.em)}"></label><label class="fd">كلمة المرور<input id="pw" type="password" autocomplete="current-password" dir="ltr" required></label><button class="b" ${S.wait ? 'disabled' : ''}>${S.wait ? 'جارٍ الدخول…' : 'دخول'}</button></form>${inst()}<p class="sm" style="text-align:center">استخدم حساب داش بورد متابعة التنفيذ نفسه<br>نسخة ${VER}</p></div></div>`;
+V.login = () => `<div class="lo"><div class="bx"><img src="logo.png" alt="شركة جمال بكر حريري للاستشارات الهندسية"><h2>متابعة التنفيذ حج 48</h2>${moved()}${S.msg ? `<p class="er" role="alert">${esc(S.msg)}</p>` : ''}<form data-f="login"><label class="fd">البريد الإلكتروني<input id="em" type="email" autocomplete="username" dir="ltr" required value="${esc(S.em)}"></label><label class="fd">كلمة المرور<input id="pw" type="password" autocomplete="current-password" dir="ltr" required></label><button class="b" ${S.wait ? 'disabled' : ''}>${S.wait ? 'جارٍ الدخول…' : 'دخول'}</button></form>${inst()}<p class="sm" style="text-align:center">استخدم حساب منصة متابعة التنفيذ نفسه<br>نسخة ${VER}</p></div></div>`;
 const site = camp => { const ws = S.me.wc.filter(w => w.camp === camp), wcC = [0, 0, 0, 0, 0]; let late = 0; ws.forEach(w => { sum(w).forEach((x, i) => { wcC[i] += x; }); late += lateN(w); }); const t = (S.me.tents || {})[camp] && titems().length ? tSum(camp) : null, all = wcC.map((x, i) => x + (t ? t.c[i] : 0)); return { ws, wcC, t, late: late + (t ? t.late : 0), pend: wcC[3] + (t ? titems().filter(m => tCnt(camp, m[0])[3]).length : 0), st: all[0] === all.reduce((a, b) => a + b, 0) ? 0 : all[2] === all.reduce((a, b) => a + b, 0) ? 2 : 1 }; };
 const pct = c => { const n = c.reduce((a, b) => a + b, 0), p = n ? c[2] / n * 100 : 0; return (p && p < 1 ? 'أقل من 1' : Math.floor(p)) + '%'; };
 /* ---------- الملاحظات ---------- */
@@ -404,7 +404,7 @@ V.home = () => {
   const l = Object.keys(S.me.camps).map(c => ({ c, o: S.me.camps[c], ...site(c) })).sort((a, b) => b.late - a.late || a.c.localeCompare(b.c, 'en', { numeric: true })), f = S.ft === 'late' ? l.filter(x => x.late) : l;
   return head('مهامي اليوم', hijri(new Date()) + ' · ' + greg(new Date())) + `<div class="bd"><div class="cd hero"><h3>${esc(S.me.name)}</h3><div class="st"><div><b>${l.length}</b>شواخص مسندة</div><div><b>${l.reduce((a, x) => a + x.late, 0)}</b>بنود متأخرة</div><div><b>${l.reduce((a, x) => a + x.pend, 0)}</b>بانتظار الاعتماد</div></div></div>
   ${moved()}${attCard()}${noteBtn()}
-  ${S.me.trial ? '<div class="al y">وضع التجربة: التسجيلات تظهر في الداش بورد، ويمكن مسحها كلها بعد التجربة.</div>' : ''}
+  ${S.me.trial ? '<div class="al y">وضع التجربة: التسجيلات تظهر في المنصة، ويمكن مسحها كلها بعد التجربة.</div>' : ''}
   ${l.length ? `<div class="sg">${[['all', 'الكل'], ['late', 'المتأخر']].map(([k, t]) => `<button data-a="ft" data-v="${k}" class="${S.ft === k ? 'on' : ''}">${t}</button>`).join('')}</div>` : `<div class="cd"><h3>لا توجد شواخص مسندة إليك</h3><p class="sm">${S.me.admin ? 'اختر الشواخص التي تريد التجربة عليها.' : 'تواصل مع مدير المشروع لإسناد الشواخص.'}</p></div>`}
   ${f.map(x => `<button class="cd" data-a="site" data-v="${esc(x.c)}"><div class="rw"><h3 class="f">الشاخص ${LE(x.c)}</h3>${x.late ? `<span class="pl sl">${cnt(x.late, 'بند متأخر', 'بندان متأخران', 'بنود متأخرة')}</span>` : pill(x.st)}</div><p class="sm">${esc(x.o.co || 'دون شركة')} · المربع ${LE(x.o.sq || '—')}</p>${x.ws.length ? `<div class="rw sm ln"><span class="f">${cnt(x.ws.length, 'دورة مياه واحدة', 'دورتا مياه', 'دورات مياه')}</span><b>${pct(x.wcC)}</b></div>${bar(x.wcC)}` : ''}${x.t ? `<div class="rw sm ln"><span class="f">أعمال الشاخص · ${nTent(x.c)} خيمة</span><b>${pct(x.t.c)}</b></div>${bar(x.t.c)}` : ''}</button>`).join('')}
   ${l.length && !f.length ? '<p class="sm">لا توجد بنود متأخرة.</p>' : ''}${S.me.admin ? '<button class="b o" data-a="pick">اختيار الشواخص</button>' : ''}${inst()}</div>` + nav();
@@ -454,7 +454,7 @@ V.out = () => {
   return head('الإرسال', S.net ? 'يُرسل كل تسجيل فور حفظه' : 'تُحفظ التسجيلات على الهاتف') + `<div class="bd">${S.err ? `<div class="al">${esc(S.err)}</div>` : ''}${!S.net ? '<div class="al y">لا يوجد اتصال. تابع التسجيل والتصوير، وسيُرسل كل شيء عند عودة الشبكة وفتح التطبيق.</div>' : ''}
   <div class="gh">في انتظار الإرسال (${waiting().length})</div>${waiting().map(r => row(r, '<span class="pl s1">محفوظ على الهاتف</span>')).join('') || '<p class="sm">لا يوجد شيء في الانتظار.</p>'}${waiting().length ? `<button class="b" data-a="sync" ${S.busy ? 'disabled' : ''}>${S.busy ? 'جارٍ الإرسال…' : 'إرسال الآن'}</button>` : ''}
   ${bad().length ? `<div class="gh">لم تُقبل (${bad().length})</div>` + bad().map(r => row(r, `<p style="color:#9E2A2B;font-weight:700;font-size:14px">${esc(r.why)}</p><button class="pl s0" style="border:0;min-height:44px" data-a="drop" data-v="${r.id}">حذف من الهاتف</button>`)).join('') : ''}
-  <div class="gh">أُرسل من هذا الهاتف (${s.length})</div>${s.slice(0, 40).map(r => row(r, r.to === 2 ? '<span class="pl s2">وصل، بانتظار الاعتماد</span>' : '<span class="pl s2">وصل إلى الداش بورد</span>')).join('')}</div>` + nav();
+  <div class="gh">أُرسل من هذا الهاتف (${s.length})</div>${s.slice(0, 40).map(r => row(r, r.to === 2 ? '<span class="pl s2">وصل، بانتظار الاعتماد</span>' : '<span class="pl s2">وصل إلى المنصة</span>')).join('')}</div>` + nav();
 };
 const SH = {
   ph: () => `${S.ph ? `<img class="ph" src="${S.ph}" alt="صورة الملاحظة">` : '<p>جارٍ تحميل الصورة…</p>'}<button class="b o" data-a="close">إغلاق</button>`,
